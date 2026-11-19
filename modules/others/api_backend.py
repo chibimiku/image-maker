@@ -4,9 +4,40 @@ import os
 import json
 import base64
 import hashlib
+import inspect
 import io
 import tempfile
 import requests
+
+
+# ---------------------------------------------------------------- HTTP 会话（直连闸门）
+def _build_session():
+    """图片生成 / 下载用的 requests 会话，显式 trust_env=False。
+
+    `requests.Session.request` 会走 `merge_environment_settings()`，把 Windows 注册表里
+    的系统代理合进来（`HKCU\\...\\Internet Settings`）。本机那个代理端口常常没人监听，
+    于是所有图片请求都变成 `ProxyError: Unable to connect to proxy [WinError 10061]`。
+    分析通道已经统一走 `utils/net_proxy`，这里给图片通道补同一道闸门：拿不到
+    net_proxy 时退回普通 Session（不阻断），但绝不读系统代理。
+    """
+    try:
+        from utils.net_proxy import build_requests_session
+
+        return build_requests_session()
+    except Exception:  # noqa: BLE001 - 代理模块不可用不该让生图挂掉
+        session = requests.Session()
+        session.trust_env = False
+        return session
+
+
+def http_post(url, **kwargs):
+    with _build_session() as session:
+        return session.post(url, **kwargs)
+
+
+def http_get(url, **kwargs):
+    with _build_session() as session:
+        return session.get(url, **kwargs)
 import re
 import logging
 import copy
@@ -734,8 +765,18 @@ GPT_IMAGE2_SITE_DEFAULT_SIZES = {
 
 # ---- gpt-image 系列可选模型（GUI 模型下拉 / CLI 共用一份，避免两边漂移）----
 # 2026-09 实测 `GET {base}/v1/models` 的真实结果：aigc2d 站点有整族（含 2.5 的 flare/sunburst
-# 与它们的 `-c` 按次计费版），autodl 站点只有 gpt-image-2。清单只是常用项，下拉框仍可手输。
-GPT_IMAGE2_MODEL_DEFAULT = "gpt-image-2.5-sunburst"
+# 与它们的 `-c` 按次计费版），autodl 站点只有 gpt-image-2。
+# 2026-11-07 复核同一端点：新增 `gpt-image-2.6-flare` / `gpt-image-2.6-sunburst`（无 `-c` 版），
+# 默认随之上移到 2.6-sunburst（用户要求「GPT 用的模型从 2.5 改 2.6」）。
+GPT_IMAGE2_MODEL_DEFAULT = "gpt-image-2.6-sunburst"
+
+# xhigh / max 是 2.5 起才支持的画质档，2.6 沿用同一套；更老的 Image 2 / dall-e 只到 high。
+GPT_IMAGE2_MAX_QUALITY_MODEL_PREFIXES = ("gpt-image-2.5-", "gpt-image-2.6-")
+
+
+def supports_max_quality(model=None) -> bool:
+    return str(model or GPT_IMAGE2_MODEL_DEFAULT).strip().lower().startswith(
+        GPT_IMAGE2_MAX_QUALITY_MODEL_PREFIXES)
 
 
 def default_gpt_image_model(api_type=""):
@@ -744,13 +785,15 @@ def default_gpt_image_model(api_type=""):
 
 
 def default_gpt_image_quality(model=None, configured_quality=None):
-    """Use max for Image 2.5; older image models retain their supported high tier."""
-    default = "max" if str(model or GPT_IMAGE2_MODEL_DEFAULT).lower().startswith("gpt-image-2.5-") else "high"
+    """Use max for Image 2.5/2.6; older image models retain their supported high tier."""
+    default = "max" if supports_max_quality(model) else "high"
     configured = str(configured_quality or "").strip().lower()
     return default if configured in {"xhigh", "max"} and default == "high" else configured or default
 GPT_IMAGE2_MODEL_PREFIXES = ("gpt-image", "dall-e", "dalle")
 GPT_IMAGE2_SITE_MODELS = {
     GPT_IMAGE2_SITE_AIGC2D: (
+        "gpt-image-2.6-sunburst",
+        "gpt-image-2.6-flare",
         "gpt-image-2",
         "gpt-image-2-c",
         "gpt-image-2.5-flare",
@@ -770,6 +813,8 @@ GPT_IMAGE2_SITE_MODELS = {
 GPT_IMAGE2_MODEL_NOTES = {
     "gpt-image-2": "基线模型，稳定；尺寸仅 3 档",
     "gpt-image-2-c": "与 gpt-image-2 同款，按次计费通道",
+    "gpt-image-2.6-sunburst": "ChatGPT Images 2.6（2026-11 新发布），偏精细；默认模型",
+    "gpt-image-2.6-flare": "ChatGPT Images 2.6，偏快",
     "gpt-image-2.5-flare": "ChatGPT Images 2.5，偏快（垫图 1024x1536 medium 实测约 30s）",
     "gpt-image-2.5-flare-c": "2.5 flare 的按次计费通道",
     "gpt-image-2.5-sunburst": "ChatGPT Images 2.5，偏精细（同参数实测约 180s）",
@@ -824,7 +869,7 @@ def list_available_models(api_type: str = None, config_path: str = None, timeout
         raise ValueError(f"apis.{api_type or 'current'} 缺少 api_key，无法获取模型列表")
     url = resolve_models_endpoint(str(config.get("base_url") or ""), api_type=api_type)
     logger.info(f"=== 获取模型列表: GET {url} ===")
-    resp = requests.get(url, headers={"Authorization": f"Bearer {api_key}"}, timeout=int(timeout or 20))
+    resp = http_get(url, headers={"Authorization": f"Bearer {api_key}"}, timeout=int(timeout or 20))
     resp.raise_for_status()
     payload = resp.json()
     rows = payload.get("data") if isinstance(payload, dict) else None
@@ -953,8 +998,8 @@ def build_gpt_image2_payload(prompt: str, model: str = GPT_IMAGE2_MODEL_DEFAULT,
         "size": normalize_gpt_image2_size(size=size, aspect_ratio=aspect_ratio),
     }
     quality_text = str(quality or "").strip().lower()
-    if quality_text in {"xhigh", "max"} and not payload["model"].lower().startswith("gpt-image-2.5-"):
-        raise ValueError("xhigh/max 画质仅适用于 GPT Image 2.5，请选择 2.5 模型或使用 high。")
+    if quality_text in {"xhigh", "max"} and not supports_max_quality(payload["model"]):
+        raise ValueError("xhigh/max 画质仅适用于 GPT Image 2.5 / 2.6，请选择 2.5/2.6 模型或使用 high。")
     if quality_text in GPT_IMAGE2_QUALITIES and quality_text != "auto":
         payload["quality"] = quality_text
     output_format_text = str(output_format or "").strip().lower()
@@ -990,14 +1035,14 @@ def _ensure_openrouter_generations_url(api_base: str, api_path: str = "/v1/image
 def _download_image_with_referer_retry(img_url: str, timeout_s: int = 30, referer: str = None) -> bytes:
     headers = {}
     try:
-        resp = requests.get(img_url, timeout=timeout_s, headers=headers)
+        resp = http_get(img_url, timeout=timeout_s, headers=headers)
         resp.raise_for_status()
         return resp.content
     except requests.exceptions.HTTPError as e:
         status_code = getattr(getattr(e, "response", None), "status_code", None)
         if status_code == 403 and referer:
             retry_headers = {"Referer": referer}
-            retry_resp = requests.get(img_url, timeout=timeout_s, headers=retry_headers)
+            retry_resp = http_get(img_url, timeout=timeout_s, headers=retry_headers)
             retry_resp.raise_for_status()
             return retry_resp.content
         raise
@@ -1211,7 +1256,7 @@ def _post_images_edits_request(url: str, api_key: str, form_payload: dict, image
                 used_files.append({"name": os.path.basename(prepared_path), "path": prepared_path, "mime_type": mime_type})
             data_payload = {k: str(v) for k, v in (form_payload or {}).items() if v is not None}
             headers = {"Authorization": f"Bearer {api_key}"}
-            resp = requests.post(url, headers=headers, data=data_payload, files=files, timeout=timeout_val)
+            resp = http_post(url, headers=headers, data=data_payload, files=files, timeout=timeout_val)
     finally:
         _cleanup_temp_files(temp_files)
     return resp, used_files
@@ -1221,7 +1266,7 @@ def generate_image_openai_image(prompt: str, image_paths: list = None, model: st
     openai-image 生图接口（OpenAI 风格）：
     - 入口端点：/v1/images/generations
     - 请求体风格：OpenAI Image API
-    - 默认模型：gpt-image-2.5-sunburst（autodl 保留 Image 2）
+    - 默认模型：gpt-image-2.6-sunburst（autodl 保留 Image 2）
     """
     normalized_api_type = str(api_type or "").strip().lower()
     if normalized_api_type in {"aigc-2d-gpt", "aigc2d-gpt", "aigc_2d_gpt"}:
@@ -1255,8 +1300,8 @@ def generate_image_openai_image(prompt: str, image_paths: list = None, model: st
     final_prompt = f"{instructions}\n\n{prompt}".strip() if instructions else str(prompt or "")
 
     use_model = str(model or config.get("model") or default_gpt_image_model(normalized_api_type)).strip()
-    if quality.lower() in {"xhigh", "max"} and not use_model.lower().startswith("gpt-image-2.5-"):
-        raise ValueError("xhigh/max 画质仅适用于 GPT Image 2.5。")
+    if quality.lower() in {"xhigh", "max"} and not supports_max_quality(use_model):
+        raise ValueError("xhigh/max 画质仅适用于 GPT Image 2.5 / 2.6。")
     payload = {
         "model": use_model,
         "prompt": final_prompt,
@@ -1301,7 +1346,7 @@ def generate_image_openai_image(prompt: str, image_paths: list = None, model: st
                     "Authorization": f"Bearer {api_key}",
                     "Content-Type": "application/json"
                 }
-                resp = requests.post(request_url, headers=headers, json=payload, timeout=timeout_val)
+                resp = http_post(request_url, headers=headers, json=payload, timeout=timeout_val)
                 request_trace_body = payload
             resp.raise_for_status()
             break
@@ -1439,7 +1484,7 @@ def generate_image_openai_image(prompt: str, image_paths: list = None, model: st
         img_url = item.get("url")
         if img_url:
             try:
-                img_resp = requests.get(img_url, timeout=30)
+                img_resp = http_get(img_url, timeout=30)
                 img_resp.raise_for_status()
                 img_data = img_resp.content
                 ext = ".png"
@@ -1558,7 +1603,7 @@ def generate_image_openrouter_image(prompt: str, image_paths: list = None, model
                     "Authorization": f"Bearer {api_key}",
                     "Content-Type": "application/json"
                 }
-                resp = requests.post(request_url, headers=headers, json=payload, timeout=timeout_val)
+                resp = http_post(request_url, headers=headers, json=payload, timeout=timeout_val)
                 request_trace_body = payload
             resp.raise_for_status()
             break
@@ -1887,7 +1932,7 @@ def generate_image_aigc2d_gpt(prompt: str, image_paths: list = None, model: str 
             r, files = _post_images_edits_request(url=request_url, api_key=api_key, form_payload=payload,
                                                   image_paths=valid_image_paths, timeout_val=timeout_val)
             return r, {"form": payload, "files": files}
-        return requests.post(request_url, headers=headers, json=payload, timeout=timeout_val), payload
+        return http_post(request_url, headers=headers, json=payload, timeout=timeout_val), payload
 
     for attempt in range(max_retries + 1):
         if _is_cancelled():
@@ -2059,7 +2104,7 @@ def generate_image_aigc2d_gpt(prompt: str, image_paths: list = None, model: str 
         img_url = item.get("url")
         if img_url:
             try:
-                img_resp = requests.get(str(img_url), timeout=min(timeout_val, 60))
+                img_resp = http_get(str(img_url), timeout=min(timeout_val, 60))
                 img_resp.raise_for_status()
                 img_data = img_resp.content
                 ext = gpt_image2_output_extension(output_format_for_ext, img_data)
@@ -2230,7 +2275,7 @@ def generate_image_whatai(prompt: str, image_paths: list = None, model: str = "n
             if attempt > 0:
                 logger.info(f"正在进行第 {attempt} 次重试 (最大重试次数: {max_retries})...")
             
-            resp = requests.post(url, headers=headers, json=data, timeout=timeout_val)
+            resp = http_post(url, headers=headers, json=data, timeout=timeout_val)
             resp.raise_for_status()
             break  # 如果没有抛出异常，说明请求成功，跳出循环
             
@@ -2374,7 +2419,7 @@ def generate_image_whatai(prompt: str, image_paths: list = None, model: str = "n
             break
         try:
             # 【优化】获取完整的 response 以读取内容
-            img_resp = requests.get(img_url, timeout=30)
+            img_resp = http_get(img_url, timeout=30)
             img_resp.raise_for_status()
             img_data = img_resp.content
             
@@ -2455,7 +2500,7 @@ def fetch_llm_json(base_url: str, api_key: str, model: str, system_prompt: str, 
     logger.info(f"请求 Payload:\n{_format_safe_log(payload)}")
 
     try:
-        resp = requests.post(url, headers=headers, json=payload, timeout=60)
+        resp = http_post(url, headers=headers, json=payload, timeout=60)
         resp.raise_for_status()
         resp_json = resp.json()
         
@@ -2530,7 +2575,7 @@ def fetch_cohere_json(system_prompt: str, user_content: str, temperature: float 
     logger.info(f"请求 Payload:\n{_format_safe_log(payload)}")
 
     try:
-        resp = requests.post(url, headers=headers, json=payload, timeout=60)
+        resp = http_post(url, headers=headers, json=payload, timeout=60)
         resp.raise_for_status()
         resp_json = resp.json()
         
@@ -2547,6 +2592,268 @@ def fetch_cohere_json(system_prompt: str, user_content: str, temperature: float 
         if 'resp' in locals():
             logger.error(f"服务器返回信息: {_format_safe_log(resp.text)}")
         return ""
+
+# ================= MiniMax H3-Image（api.minimax.cn 原生通道） =================
+# 文档：
+#   https://platform.minimax.cn/docs/guides/image-generation
+#   https://platform.minimax.cn/docs/api-reference/image-generation-h3-generations
+#   https://platform.minimax.cn/docs/api-reference/image-generation-h3-edits
+# 与 aigc2d(gemini) / whatai 通道的差异（全部按文档来，不要照抄 Gemini 的 imageConfig）：
+# - 只有两个端点：/v1/images/generations（文生图）、/v1/images/edits（1~16 张参考图，JSON 或 multipart）
+# - 尺寸二选一：`size=宽x高`（面积 655,360~20,000,000 px、宽高比 1:3~3:1），
+#   或 `size=auto` + `aspect_ratio=X:Y`（X、Y 为 1~300 的整数）+ `area=1K/2K/4K`（默认 4K）
+# - 没有 quality 档位：画质由 area（面积档）与 output_compression（0~100，仅 jpeg/webp）表达
+# - 默认输出 jpeg；本仓统一要 png。`b64_json` 有总面积上限（png 20,000,000 px），url 有效期 24h
+# - 接口不支持幂等：重试会重复生成并重复计费，所以这一通道默认 max_retries=0
+MINIMAX_H3_API_TYPE = "minimax-h3"
+MINIMAX_H3_API_ALIASES = ("minimax-h3", "minimax_h3", "minimax", "hailuo", "minimax-image")
+MINIMAX_H3_BASE_URL = "https://api.minimax.cn"
+MINIMAX_H3_MODEL = "MiniMax-H3-Image"
+MINIMAX_H3_MODEL_HIGHSPEED = "MiniMax-H3-Image-Highspeed"
+MINIMAX_H3_MODELS = (MINIMAX_H3_MODEL, MINIMAX_H3_MODEL_HIGHSPEED)
+MINIMAX_H3_DEFAULT_MODEL = MINIMAX_H3_MODEL
+MINIMAX_H3_AREAS = ("1K", "2K", "4K")
+MINIMAX_H3_DEFAULT_AREA = "4K"
+MINIMAX_H3_AREA_SIDE = {"1K": 1024, "2K": 2048, "4K": 4096}
+MINIMAX_H3_OUTPUT_FORMATS = ("png", "jpeg", "jpg", "webp")
+MINIMAX_H3_DEFAULT_OUTPUT_FORMAT = "png"
+MINIMAX_H3_RESPONSE_FORMATS = ("url", "b64_json")
+MINIMAX_H3_MAX_REFERENCE_IMAGES = 16
+MINIMAX_H3_PROMPT_MAX_CHARS = 32000
+MINIMAX_H3_MIN_PIXELS = 655_360
+MINIMAX_H3_MAX_PIXELS = 20_000_000
+# b64_json 的「n × 宽 × 高」总面积上限（文档「输出尺寸 / b64_json」表）
+MINIMAX_H3_B64_MAX_PIXELS = {"png": 20_000_000, "jpeg": 80_000_000, "jpg": 80_000_000, "webp": 80_000_000}
+MINIMAX_H3_OUTPUT_COMPRESSION_MIN = 0
+MINIMAX_H3_OUTPUT_COMPRESSION_MAX = 100
+# 文档「输出尺寸」表：已知宽高比在 2K / 4K 下的实际宽高（1K 按面积折算，文档未给表）
+MINIMAX_H3_AREA_SIZES = {
+    "1:1": {"2K": (2048, 2048), "4K": (4096, 4096)},
+    "4:3": {"2K": (2368, 1760), "4K": (4736, 3552)},
+    "3:4": {"2K": (1760, 2368), "4K": (3552, 4736)},
+    "16:9": {"2K": (2720, 1536), "4K": (5472, 3072)},
+    "9:16": {"2K": (1536, 2720), "4K": (3072, 5472)},
+    "3:1": {"2K": (3552, 1184), "4K": (7104, 2368)},
+    "1:3": {"2K": (1184, 3552), "4K": (2368, 7104)},
+}
+MINIMAX_H3_AUTO_RATIO_TOKENS = {"", "auto", "自动", "跟随源图", "跟随", "keep", "same", "original", "none", "null"}
+
+
+def is_minimax_h3_api(api_type) -> bool:
+    """节点名 / 别名是否走 MiniMax H3 通道。"""
+    return str(api_type or "").strip().lower() in MINIMAX_H3_API_ALIASES
+
+
+def normalize_minimax_h3_model(model=None) -> str:
+    text = str(model or "").strip()
+    if not text:
+        return MINIMAX_H3_DEFAULT_MODEL
+    lowered = text.lower().replace("_", "-")
+    if lowered in {"highspeed", "h3-highspeed", "minimax-h3-image-highspeed"}:
+        return MINIMAX_H3_MODEL_HIGHSPEED
+    if lowered in {"h3", "h3-image", "minimax-h3", "minimax-h3-image"}:
+        return MINIMAX_H3_MODEL
+    return text
+
+
+def normalize_minimax_h3_area(area=None, resolution=None) -> str:
+    """把 area / resolution 收敛成文档里的 `1K` / `2K` / `4K`（默认 4K）。"""
+    for raw in (area, resolution):
+        text = str(raw or "").strip().upper().replace(" ", "")
+        if not text:
+            continue
+        if text in MINIMAX_H3_AREAS:
+            return text
+        digits = re.sub(r"[^0-9]", "", text)
+        if digits in {"1", "2", "4"}:
+            return f"{digits}K"
+        if digits in {"1024", "2048", "4096"}:
+            return {"1024": "1K", "2048": "2K", "4096": "4K"}[digits]
+    return MINIMAX_H3_DEFAULT_AREA
+
+
+def normalize_minimax_h3_aspect_ratio(value=None) -> str:
+    """把长宽比收敛成 `X:Y`（X、Y 为 1~300 的整数，比例 1:3~3:1）；auto/空返回 ""。"""
+    text = str(value or "").strip().lower().replace(" ", "")
+    if text in MINIMAX_H3_AUTO_RATIO_TOKENS:
+        return ""
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)[:x/](\d+(?:\.\d+)?)", text)
+    if not match:
+        return ""
+    width_val, height_val = float(match.group(1)), float(match.group(2))
+    if width_val <= 0 or height_val <= 0:
+        return ""
+    ratio = width_val / height_val
+    if ratio < (1.0 / 3.0) - 1e-9 or ratio > 3.0 + 1e-9:
+        return ""
+    if not (1 <= width_val <= 300 and 1 <= height_val <= 300):
+        return ""
+    return f"{int(round(width_val))}:{int(round(height_val))}"
+
+
+def minimax_h3_target_size(aspect_ratio=None, area=None) -> str:
+    """按文档换算 `aspect_ratio + area` 的目标宽高（只用于日志/b64 面积预算，真实值看 data[].size）。"""
+    ratio_text = normalize_minimax_h3_aspect_ratio(aspect_ratio)
+    if not ratio_text:
+        return ""
+    area_val = normalize_minimax_h3_area(area)
+    table = MINIMAX_H3_AREA_SIZES.get(ratio_text) or {}
+    if area_val in table:
+        width_val, height_val = table[area_val]
+        return f"{width_val}x{height_val}"
+    width_ratio, height_ratio = (int(part) for part in ratio_text.split(":"))
+    total = float(MINIMAX_H3_AREA_SIDE[area_val]) ** 2
+    height_val = int(round((total * height_ratio / width_ratio) ** 0.5))
+    width_val = int(round(height_val * width_ratio / height_ratio))
+    return f"{width_val}x{height_val}"
+
+
+def normalize_minimax_h3_size(size=None) -> str:
+    """校验 `宽x高`：面积 655,360~20,000,000 px、宽高比 1:3~3:1，越界直接 ValueError（上游也是 400）。"""
+    text = str(size or "").strip().lower().replace(" ", "")
+    if text in {"", "auto", "自动"}:
+        return ""
+    match = re.fullmatch(r"(\d+)x(\d+)", text)
+    if not match:
+        raise ValueError(f"MiniMax H3 的 size 只能是 `宽x高`（如 2720x1536）或 auto，收到 {size!r}")
+    width_val, height_val = int(match.group(1)), int(match.group(2))
+    if width_val <= 0 or height_val <= 0:
+        raise ValueError(f"MiniMax H3 的 size 宽高必须为正整数，收到 {size!r}")
+    pixels = width_val * height_val
+    if not (MINIMAX_H3_MIN_PIXELS <= pixels <= MINIMAX_H3_MAX_PIXELS):
+        raise ValueError(
+            f"MiniMax H3 的 size 面积需在 {MINIMAX_H3_MIN_PIXELS}~{MINIMAX_H3_MAX_PIXELS} px 之间，"
+            f"{size} = {pixels} px")
+    ratio = width_val / float(height_val)
+    if ratio < (1.0 / 3.0) or ratio > 3.0:
+        raise ValueError(f"MiniMax H3 的 size 宽高比需在 1:3~3:1 之间，{size} 超出范围")
+    return f"{width_val}x{height_val}"
+
+
+def normalize_minimax_h3_output_format(output_format=None) -> str:
+    text = str(output_format or "").strip().lower()
+    if text in MINIMAX_H3_OUTPUT_FORMATS:
+        return text
+    return MINIMAX_H3_DEFAULT_OUTPUT_FORMAT
+
+
+def resolve_minimax_h3_endpoint(api_base=None, has_images: bool = False) -> str:
+    """`base_url` → `.../v1/images/{generations|edits}`（配置里写域名、写 /v1、写完整端点都能收敛）。"""
+    base = str(api_base or MINIMAX_H3_BASE_URL).strip().rstrip("/")
+    if "/images/" in base:
+        base = base.split("/images/", 1)[0]
+    if not base.lower().endswith("/v1"):
+        base = f"{base}/v1"
+    return f"{base}/images/{'edits' if has_images else 'generations'}"
+
+
+def minimax_h3_reference_data_uri(img_path, max_dim: int = 2048) -> str:
+    """参考图 → `data:image/<格式>;base64,<Base64>`（文档支持的三种写法里唯一不需要公网/上传服务的）。"""
+    mime_type, b64_data = to_base64_compressed(img_path, max_dim=max_dim)
+    return f"data:{mime_type};base64,{b64_data}"
+
+
+def build_minimax_h3_payload(prompt: str, model: str = None, size: str = None, aspect_ratio: str = "auto",
+                             area: str = None, resolution: str = None, n: int = 1,
+                             output_format: str = None, response_format: str = None,
+                             disable_prompt_enhanced: bool = False, aigc_watermark: bool = False,
+                             output_compression: int = None, images: list = None,
+                             is_edit: bool = False) -> dict:
+    """组装 H3 请求体：generations / edits 共用，只放文档里真正存在的字段。
+
+    - `size=宽x高` 与（`aspect_ratio` / `area`）**互斥**，同时传上游 400，这里只取一种
+    - 关闭 Prompt 增强时比例必须显式给出（文档要求），auto 会被收敛成 `1:1`
+    - `output_compression` 只对 jpeg / webp 有意义，png 直接不发
+    """
+    prompt_text = str(prompt or "").strip()
+    if not prompt_text:
+        raise ValueError("MiniMax H3 的 prompt 不能为空")
+    if len(prompt_text) > MINIMAX_H3_PROMPT_MAX_CHARS:
+        raise ValueError(f"MiniMax H3 的 prompt 最长 {MINIMAX_H3_PROMPT_MAX_CHARS} 字符，"
+                         f"当前 {len(prompt_text)}")
+    try:
+        n_val = int(n or 1)
+    except (TypeError, ValueError):
+        n_val = 1
+    payload = {
+        "model": normalize_minimax_h3_model(model),
+        "prompt": prompt_text,
+        "n": max(1, min(10, n_val)),
+    }
+    size_text = normalize_minimax_h3_size(size)
+    if size_text:
+        # 指定宽高时不能再带 aspect_ratio / area（传 auto 也不行）
+        payload["size"] = size_text
+    else:
+        ratio_text = normalize_minimax_h3_aspect_ratio(aspect_ratio)
+        area_val = normalize_minimax_h3_area(area, resolution)
+        if disable_prompt_enhanced and not ratio_text:
+            logger.warning("MiniMax H3 关闭 Prompt 增强时必须显式给长宽比，auto 已收敛成 1:1")
+            ratio_text = "1:1"
+        payload["size"] = "auto"
+        if ratio_text:
+            payload["aspect_ratio"] = ratio_text
+        payload["area"] = area_val
+    if is_edit:
+        image_items = []
+        for item in list(images or [])[:MINIMAX_H3_MAX_REFERENCE_IMAGES]:
+            if isinstance(item, dict):
+                image_items.append(item)
+            else:
+                image_items.append({"image_url": str(item)})
+        if not image_items:
+            raise ValueError("MiniMax H3 图片编辑至少需要 1 张参考图")
+        payload["images"] = image_items
+    fmt = normalize_minimax_h3_output_format(output_format)
+    payload["output_format"] = fmt
+    response_text = str(response_format or "").strip().lower()
+    payload["response_format"] = response_text if response_text in MINIMAX_H3_RESPONSE_FORMATS else "url"
+    if payload["response_format"] == "b64_json":
+        # 预检总面积：超上限上游直接 400，这里提前报出来，让调用方决定退回 url
+        per_image = payload.get("size")
+        if per_image in (None, "", "auto"):
+            per_image = minimax_h3_target_size(aspect_ratio, area or resolution)
+        if per_image:
+            width_val, height_val = (int(part) for part in str(per_image).split("x"))
+            total = width_val * height_val * payload["n"]
+            limit = MINIMAX_H3_B64_MAX_PIXELS.get(fmt, 20_000_000)
+            if total > limit:
+                raise ValueError(
+                    f"MiniMax H3 用 b64_json 时 n × 宽 × 高 = {total} px 超过 {fmt} 的上限 {limit} px，"
+                    f"请改用 response_format=url 或减少张数")
+    if disable_prompt_enhanced and not is_edit:
+        payload["disable_prompt_enhanced"] = True
+    if aigc_watermark:
+        payload["aigc_watermark"] = True
+    if output_compression is not None and fmt in {"jpeg", "jpg", "webp"}:
+        try:
+            compression = int(output_compression)
+        except (TypeError, ValueError):
+            compression = None
+        if compression is not None:
+            if not (MINIMAX_H3_OUTPUT_COMPRESSION_MIN <= compression <= MINIMAX_H3_OUTPUT_COMPRESSION_MAX):
+                raise ValueError("MiniMax H3 的 output_compression 需在 0~100 之间")
+            payload["output_compression"] = compression
+    return payload
+
+
+def _minimax_h3_quality_args(quality=None, output_compression=None):
+    """把既有通道的 `quality` 语义映射到 H3 的两个真参数：面积档 / 压缩质量。"""
+    area_val, compression = None, output_compression
+    text = str(quality or "").strip()
+    if not text:
+        return area_val, compression
+    upper = text.upper()
+    if upper in MINIMAX_H3_AREAS:
+        return upper, compression
+    if re.fullmatch(r"\d+", text):
+        number = int(text)
+        if number in (1024, 2048, 4096):
+            return {1024: "1K", 2048: "2K", 4096: "4K"}[number], compression
+        if 0 <= number <= 100 and compression is None:
+            return area_val, number
+    return area_val, compression
+
 
 def generate_image_aigc2d(prompt: str, image_paths: list = None, model: str = "gemini-3.1-flash-image-preview", aspect_ratio: str = "1:1", instructions: str = "", resolution: str = None, api_type: str = None, save_sub_dir: str = None, file_prefix: str = None, return_metadata: bool = False, log_callback=None, cancel_check: callable = None, post_instructions: str = "", prompt_suffix: str = "", face_quality_boost: bool = True, request_timeout=None, retry_limit=None, config_snapshot=None) -> list:
     """
@@ -2673,7 +2980,7 @@ def generate_image_aigc2d(prompt: str, image_paths: list = None, model: str = "g
             if attempt > 0:
                 _log(f"[生成/api] 第 {attempt} 次重试...")
             
-            resp = requests.post(url, headers=headers, json=payload, timeout=timeout_val)
+            resp = http_post(url, headers=headers, json=payload, timeout=timeout_val)
             resp.raise_for_status()
             _log(f"[生成/api] 响应: {resp.status_code}, 耗时 {time.perf_counter() - stage_json_start:.1f}s")
             break  
@@ -2886,7 +3193,7 @@ def generate_image_aigc2d(prompt: str, image_paths: list = None, model: str = "g
                     logger.warning("[跳过] fileData 图片片段缺少 fileUri")
                     continue
                 try:
-                    img_resp = requests.get(str(file_uri), timeout=min(int(timeout_val or 180), 60))
+                    img_resp = http_get(str(file_uri), timeout=min(int(timeout_val or 180), 60))
                     img_resp.raise_for_status()
                     image_bytes = img_resp.content
                     if len(image_bytes) < 1024:
@@ -2935,6 +3242,347 @@ def generate_image_aigc2d(prompt: str, image_paths: list = None, model: str = "g
             "replay_json": replay_info.get("replay_json", "")
         }
     return saved_files
+
+
+def generate_image_minimax_h3(prompt: str, image_paths: list = None, model: str = None, aspect_ratio: str = "auto",
+                              instructions: str = "", resolution: str = None, api_type: str = None,
+                              save_sub_dir: str = None, file_prefix: str = None, return_metadata: bool = False,
+                              log_callback=None, cancel_check: callable = None, post_instructions: str = "",
+                              prompt_suffix: str = "", size: str = None, area: str = None, quality: str = None,
+                              output_format: str = None, n: int = 1, response_format: str = None,
+                              disable_prompt_enhanced: bool = False, aigc_watermark: bool = False,
+                              output_compression: int = None, request_timeout=None, retry_limit=None,
+                              config_snapshot=None) -> list:
+    """MiniMax H3-Image 生图（api.minimax.cn 原生 `/v1/images/generations|edits`）。
+
+    入参与其它通道对齐（prompt / image_paths / model / aspect_ratio / resolution / 落盘 / metadata），
+    但**参数语义按 H3 文档**：
+
+    - `image_paths` 为空 → 文生图（generations）；非空 → 图片编辑（edits，1~16 张参考图，data URI 内联）
+    - 尺寸二选一：`size="宽x高"`，或 `aspect_ratio="X:Y" + area="1K|2K|4K"`（默认 4K，文档默认值）
+    - `resolution` 与 `area` 同义（GUI 的 1K/2K/4K 直接传进来即可）；`quality` 会映射成面积档或压缩质量
+    - 输出默认 **png**（本仓要求），也可 jpeg/webp；`output_compression` 只对 jpeg/webp 生效
+    - `response_format` 默认 url（有效期 24h，落盘时立刻下载）；`b64_json` 有总面积上限，超了自动退回 url
+    - 接口不幂等，默认重试 0 次（`retry_limit` / 配置 `max_retries` 才放开）
+
+    返回：默认 `[保存的文件路径...]`；`return_metadata=True` 时返回 dict（带 server_response_raw /
+    revised_prompts / sizes / failed_items / usage / replay 文件）。
+    """
+    config = dict(config_snapshot) if config_snapshot is not None else get_api_config(
+        api_type="minimax-h3" if not api_type else api_type)
+
+    def _log(msg: str) -> None:
+        if log_callback:
+            log_callback(msg)
+
+    def _result(saved_files, raw_text="", raw=None, extra=None):
+        if not return_metadata:
+            return list(saved_files)
+        meta = {
+            "saved_files": list(saved_files),
+            "annotation": {},
+            "raw_text": raw_text,
+            "server_response_raw": raw if raw is not None else {},
+        }
+        meta.update(extra or {})
+        return meta
+
+    api_base = str(config.get("base_url") or MINIMAX_H3_BASE_URL).strip()
+    api_key = str(config.get("api_key") or "").strip()
+    if not api_key:
+        _log("[生成/minimax-h3] 错误: 未找到 API Key（环境变量 HAILUO_API_KEY 或 apis.minimax-h3.api_key）")
+        logger.error("MiniMax H3 缺少 api_key：请设置 HAILUO_API_KEY 或 conf/config.json 的 apis.minimax-h3.api_key")
+        return _result([], raw_text="missing_api_key", raw={"error": "missing_api_key"})
+
+    timeout_val = request_timeout if request_timeout is not None else config.get("timeout", 600)
+    try:
+        timeout_val = int(float(timeout_val))
+    except (TypeError, ValueError):
+        timeout_val = 600
+    # H3 不幂等：默认只发一次，避免重复计费
+    max_retries = int(retry_limit) if retry_limit is not None else resolve_image_max_retries(config, 0)
+    debug_dump_full_http = _as_bool(config.get("debug_dump_full_http", False), False)
+
+    model_name = normalize_minimax_h3_model(model or config.get("model") or MINIMAX_H3_DEFAULT_MODEL)
+    area_override, compression = _minimax_h3_quality_args(quality, output_compression)
+    area_value = normalize_minimax_h3_area(area or area_override, resolution or config.get("resolution"))
+    output_format_value = normalize_minimax_h3_output_format(
+        output_format if output_format is not None else config.get("output_format"))
+    response_format_value = response_format if response_format is not None else config.get("response_format")
+
+    # ---- Prompt 组装：与其它通道一致（instructions 在前，prompt 主体，suffix 独立段落）----
+    combined_prompt = f"{instructions} \n {prompt}".strip() if instructions else str(prompt or "")
+    suffix_text = str(prompt_suffix or "").strip()
+    if suffix_text:
+        combined_prompt = f"{combined_prompt}\n\n{suffix_text}"
+    post_text = str(post_instructions or "").strip()
+    if post_text:
+        combined_prompt = f"{combined_prompt}\n\n{post_text}"
+
+    # ---- 参考图：本地文件 → data URI（文档支持 data:image/...;base64,...）----
+    ref_paths = _existing_image_paths(image_paths)
+    if len(ref_paths) > MINIMAX_H3_MAX_REFERENCE_IMAGES:
+        logger.warning(f"MiniMax H3 参考图最多 {MINIMAX_H3_MAX_REFERENCE_IMAGES} 张，"
+                       f"收到 {len(ref_paths)} 张，已截断")
+        _log(f"[生成/minimax-h3] 参考图超过 {MINIMAX_H3_MAX_REFERENCE_IMAGES} 张，已截断")
+        ref_paths = ref_paths[:MINIMAX_H3_MAX_REFERENCE_IMAGES]
+    image_items = []
+    for ref_path in ref_paths:
+        try:
+            image_items.append({"image_url": minimax_h3_reference_data_uri(ref_path)})
+        except Exception as exc:  # noqa: BLE001 - 单张参考图失败不该拖垮整次生成
+            logger.warning(f"MiniMax H3 参考图编码失败，已跳过 {ref_path}: {exc}")
+    is_edit = bool(image_items)
+    if ref_paths and not image_items:
+        _log("[生成/minimax-h3] 参考图全部编码失败，本次按文生图发送")
+
+    try:
+        payload = build_minimax_h3_payload(
+            prompt=combined_prompt, model=model_name, size=size, aspect_ratio=aspect_ratio,
+            area=area_value, resolution=resolution, n=n, output_format=output_format_value,
+            response_format=response_format_value, disable_prompt_enhanced=disable_prompt_enhanced,
+            aigc_watermark=aigc_watermark, output_compression=compression,
+            images=image_items, is_edit=is_edit)
+    except ValueError as exc:
+        # b64_json 面积超限是唯一可自愈的参数错误：退回 url 再试一次组装
+        if "b64_json" in str(exc) and str(response_format_value or "").lower() == "b64_json":
+            logger.warning(f"{exc}；已退回 response_format=url")
+            _log(f"[生成/minimax-h3] {exc}；已退回 url")
+            payload = build_minimax_h3_payload(
+                prompt=combined_prompt, model=model_name, size=size, aspect_ratio=aspect_ratio,
+                area=area_value, resolution=resolution, n=n, output_format=output_format_value,
+                response_format="url", disable_prompt_enhanced=disable_prompt_enhanced,
+                aigc_watermark=aigc_watermark, output_compression=compression,
+                images=image_items, is_edit=is_edit)
+        else:
+            logger.error(f"MiniMax H3 参数校验失败: {exc}")
+            _log(f"[生成/minimax-h3] 参数校验失败: {exc}")
+            return _result([], raw_text=str(exc), raw={"error": "invalid_params", "message": str(exc)})
+
+    url = resolve_minimax_h3_endpoint(api_base, has_images=is_edit)
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    safe_payload = copy.deepcopy(payload)
+    for item in safe_payload.get("images", []) or []:
+        image_url = str(item.get("image_url") or "")
+        if image_url.startswith("data:"):
+            item["image_url"] = f"{image_url.split(',', 1)[0]},<BASE64_IMAGE_DATA_OMITTED>"
+    logger.info("=== 发起 MiniMax H3 API 请求 ===")
+    logger.info(f"请求 URL: {url}")
+    logger.info(f"请求 Headers: {_headers_for_log(headers)}")
+    logger.info(f"请求数据:\n{json.dumps(safe_payload, ensure_ascii=False, indent=2)}")
+    _log(f"[生成/minimax-h3] 接口: {url}")
+    _log(f"[生成/minimax-h3] 模型: {payload['model']}, 尺寸: "
+         f"{payload.get('size')} {payload.get('aspect_ratio', '')} {payload.get('area', '')}, "
+         f"格式: {payload.get('output_format')}, 超时: {timeout_val}s")
+    _log(f"[生成/minimax-h3] 模式: {'图片编辑' if is_edit else '文生图'}, 参考图: {len(image_items)} 张, "
+         f"Prompt: {len(combined_prompt)} chars")
+
+    # ================= 阶段1：请求 =================
+    stage_json_start = time.perf_counter()
+    resp = None
+    resp_json = {}
+    resp_text_raw = ""
+    for attempt in range(max_retries + 1):
+        if callable(cancel_check) and cancel_check():
+            logger.info("收到外部取消请求，停止 MiniMax H3 请求（阶段1-请求前）。")
+            _log("[生成/minimax-h3] 收到取消请求，停止请求。")
+            return _result([], raw_text="cancelled", raw={"error": "cancelled_before_request"})
+        if attempt > 0:
+            _log(f"[生成/minimax-h3] 第 {attempt} 次重试（该接口不幂等，可能重复计费）...")
+        try:
+            resp = http_post(url, headers=headers, json=payload, timeout=timeout_val)
+            resp_text_raw = _response_text_utf8(resp)
+            _log(f"[生成/minimax-h3] 响应: {resp.status_code}, 耗时 {time.perf_counter() - stage_json_start:.1f}s")
+            if resp.status_code >= 400:
+                # 4xx/5xx 也带 JSON 错误体，先解析再决定是否重试（429 值得重试，其余不要）
+                raise requests.exceptions.HTTPError(
+                    f"{resp.status_code} {_format_safe_log(resp_text_raw)[:500]}", response=resp)
+            break
+        except requests.exceptions.RequestException as e:
+            _log(f"[生成/minimax-h3] 请求异常 ({attempt + 1}/{max_retries + 1}): {e}")
+            logger.error(f"MiniMax H3 请求异常: {e}")
+            if callable(cancel_check) and cancel_check():
+                return _result([], raw_text=str(e), raw={"error": "cancelled", "raw_text": str(e)[:2000]})
+            status_code = getattr(getattr(e, "response", None), "status_code", None)
+            retryable = status_code in (None, 429, 500, 502, 503, 504)
+            if attempt < max_retries and retryable:
+                time.sleep(2)
+                continue
+            logger.error("MiniMax H3 图片生成请求最终失败。")
+            _log(f"[生成/minimax-h3] 请求最终失败: {e}")
+            fail_dir = resolve_save_dir(save_sub_dir, datetime.now().strftime("%Y%m%d"))
+            if debug_dump_full_http:
+                _save_debug_http_trace(
+                    save_dir=fail_dir, file_prefix=file_prefix, api_tag="minimax-h3",
+                    request_url=url, request_headers=headers, request_body=payload,
+                    response=resp, note=f"request_exception: {e}")
+            if resp is not None:
+                _save_server_response_raw(fail_dir, file_prefix, "minimax-h3", resp_text_raw)
+            replay_info = _generate_request_replay(fail_dir, file_prefix, "minimax-h3", url, headers, payload)
+            return _result([], raw_text=resp_text_raw or str(e),
+                           raw={"error": str(e), "status_code": status_code,
+                                "raw_text": resp_text_raw[:2000]},
+                           extra={"replay_script": replay_info.get("replay_script", ""),
+                                  "replay_json": replay_info.get("replay_json", "")})
+
+    try:
+        resp_json = resp.json() if resp is not None else {}
+        if not isinstance(resp_json, dict):
+            resp_json = {}
+    except (ValueError, json.JSONDecodeError) as e:
+        logger.error(f"解析 MiniMax H3 返回 JSON 失败: {e}")
+        fail_dir = resolve_save_dir(save_sub_dir, datetime.now().strftime("%Y%m%d"))
+        _save_server_response_raw(fail_dir, file_prefix, "minimax-h3", resp_text_raw)
+        replay_info = _generate_request_replay(fail_dir, file_prefix, "minimax-h3", url, headers, payload)
+        return _result([], raw_text=resp_text_raw, raw={"parse_error": str(e), "raw_text": resp_text_raw[:2000]},
+                       extra={"replay_script": replay_info.get("replay_script", ""),
+                              "replay_json": replay_info.get("replay_json", "")})
+
+    safe_resp_json = copy.deepcopy(resp_json) if isinstance(resp_json, dict) else {}
+    for item in (safe_resp_json.get("data") or []):
+        if isinstance(item, dict) and item.get("b64_json"):
+            item["b64_json"] = "<BASE64_IMAGE_DATA_OMITTED>"
+    logger.info(f"=== MiniMax H3 服务器返回信息 ===\n{json.dumps(safe_resp_json, ensure_ascii=False, indent=2)}")
+    _log_stage_elapsed("阶段1-MiniMax H3 请求", stage_json_start)
+
+    data_items = list(resp_json.get("data") or []) if isinstance(resp_json, dict) else []
+    if not data_items:
+        logger.warning("MiniMax H3 返回里没有 data 数组。")
+        fail_dir = resolve_save_dir(save_sub_dir, datetime.now().strftime("%Y%m%d"))
+        _save_server_response_json(fail_dir, file_prefix, "minimax-h3", safe_resp_json)
+        _save_server_response_raw(fail_dir, file_prefix, "minimax-h3", resp_text_raw)
+        replay_info = _generate_request_replay(fail_dir, file_prefix, "minimax-h3", url, headers, payload)
+        return _result([], raw_text=resp_text_raw, raw=safe_resp_json,
+                       extra={"replay_script": replay_info.get("replay_script", ""),
+                              "replay_json": replay_info.get("replay_json", "")})
+
+    if callable(cancel_check) and cancel_check():
+        logger.info("收到外部取消请求，跳过 MiniMax H3 图片保存（阶段2-保存前）。")
+        return _result([], raw_text="cancelled_after_response",
+                       raw={"error": "cancelled_before_save", "data": safe_resp_json.get("data")})
+
+    # ================= 阶段2：下载 / 解码并保存（统一 png 优先） =================
+    today_str = datetime.now().strftime("%Y%m%d")
+    save_dir = resolve_save_dir(save_sub_dir, today_str)
+    os.makedirs(save_dir, exist_ok=True)
+    if debug_dump_full_http:
+        _save_debug_http_trace(
+            save_dir=save_dir, file_prefix=file_prefix, api_tag="minimax-h3",
+            request_url=url, request_headers=headers, request_body=payload,
+            response=resp, note="success_response_received")
+    _save_server_response_json(save_dir, file_prefix, "minimax-h3", safe_resp_json)
+
+    stage_save_start = time.perf_counter()
+    saved_files, sizes, revised_prompts, failed_items = [], [], [], []
+    for index, item in enumerate(data_items):
+        if callable(cancel_check) and cancel_check():
+            logger.info("收到外部取消请求，停止 MiniMax H3 图片保存。")
+            _log("[生成/minimax-h3] 收到取消请求，停止保存。")
+            break
+        if not isinstance(item, dict):
+            continue
+        item_error = item.get("error")
+        if item_error:
+            message = item_error.get("message") if isinstance(item_error, dict) else str(item_error)
+            code = item_error.get("code") if isinstance(item_error, dict) else ""
+            logger.warning(f"[跳过] 第 {index} 张失败（{code}）: {message}")
+            _log(f"[生成/minimax-h3] 第 {index} 张失败（{code}）: {message}")
+            failed_items.append({"index": index, "code": code, "message": message})
+            continue
+        image_bytes = b""
+        b64_text = str(item.get("b64_json") or "").strip()
+        if b64_text:
+            try:
+                image_bytes = base64.b64decode(b64_text)
+            except Exception as exc:  # noqa: BLE001
+                logger.error(f"MiniMax H3 b64_json 解码失败（第 {index} 张）: {exc}")
+                failed_items.append({"index": index, "code": "b64_decode", "message": str(exc)})
+                continue
+        else:
+            image_url = str(item.get("url") or "").strip()
+            if not image_url:
+                logger.warning(f"[跳过] 第 {index} 张既没有 url 也没有 b64_json")
+                failed_items.append({"index": index, "code": "no_image", "message": "missing url/b64_json"})
+                continue
+            try:
+                img_resp = _download_image_with_referer_retry(image_url, timeout_s=min(120, timeout_val))
+                image_bytes = img_resp or b""
+            except Exception as exc:  # noqa: BLE001
+                logger.error(f"下载 MiniMax H3 图片失败（第 {index} 张）{image_url}: {exc}")
+                _log(f"[生成/minimax-h3] 第 {index} 张下载失败: {exc}")
+                failed_items.append({"index": index, "code": "download", "message": str(exc)})
+                continue
+        if len(image_bytes) < 1024:
+            logger.warning(f"[跳过] 第 {index} 张图片为空或过小（{len(image_bytes)} 字节）")
+            failed_items.append({"index": index, "code": "empty", "message": "image bytes too small"})
+            continue
+        ext = gpt_image2_output_extension(payload.get("output_format"), data=image_bytes)
+        time_str = datetime.now().strftime("%H%M%S")
+        random_str = uuid.uuid4().hex[:6]
+        prefix = f"{file_prefix}_" if file_prefix else ""
+        from utils.image_identity import unique_path
+        file_path = unique_path(os.path.join(save_dir, f"{prefix}{time_str}-{random_str}{ext}"))
+        try:
+            with open(file_path, "wb") as f:
+                f.write(image_bytes)
+        except OSError as exc:
+            logger.error(f"写入 MiniMax H3 图片文件失败: {exc}")
+            failed_items.append({"index": index, "code": "write", "message": str(exc)})
+            continue
+        saved_files.append(file_path)
+        actual_size = str(item.get("size") or "")
+        if actual_size:
+            sizes.append(actual_size)
+        revised = str(item.get("revised_prompt") or "").strip()
+        if revised:
+            revised_prompts.append(revised)
+        logger.info(f"✅ 成功保存 MiniMax H3 图片 ({ext}, {actual_size or '未知尺寸'}): {file_path}")
+        _log(f"[生成/minimax-h3] 已保存: {os.path.basename(file_path)} ({actual_size or '?'})")
+    _log_stage_elapsed("阶段2-MiniMax H3 下载并保存", stage_save_start)
+    logger.info(f"[阶段统计] data: {len(data_items)}，成功保存: {len(saved_files)}，失败: {len(failed_items)}")
+
+    if not saved_files:
+        _save_server_response_raw(save_dir, file_prefix, "minimax-h3", resp_text_raw)
+
+    replay_info = _generate_request_replay(save_dir, file_prefix, "minimax-h3", url, headers, payload) \
+        if return_metadata else {}
+    return _result(
+        saved_files,
+        raw_text="\n".join(revised_prompts),
+        raw=safe_resp_json,
+        extra={
+            "revised_prompts": revised_prompts,
+            "sizes": sizes,
+            "failed_items": failed_items,
+            "usage": (resp_json or {}).get("usage") if isinstance(resp_json, dict) else None,
+            "request_id": (resp_json or {}).get("request_id") if isinstance(resp_json, dict) else None,
+            "request": {"url": url, "payload": safe_payload},
+            "replay_script": replay_info.get("replay_script", ""),
+            "replay_json": replay_info.get("replay_json", ""),
+        })
+
+
+def generate_image_dispatch(api_type: str, **kwargs):
+    """按节点名把同一组入参分发到对应通道（供各调用点收口，未知节点沿用 whatai）。
+
+    各通道签名不完全一致（`face_quality_boost` 只有 aigc2d/minimax-h3 认、`output_format` 只有
+    minimax-h3 / gpt-image 认），这里按目标函数的形参过滤，调用方可以传一份「超集」kwargs。
+    """
+    if is_minimax_h3_api(api_type):
+        target = generate_image_minimax_h3
+    elif str(api_type or "").strip().lower() == "aigc2d":
+        target = generate_image_aigc2d
+    else:
+        target = generate_image_whatai
+    try:
+        allowed = set(inspect.signature(target).parameters)
+        accepts_kwargs = any(param.kind is inspect.Parameter.VAR_KEYWORD
+                            for param in inspect.signature(target).parameters.values())
+        filtered = dict(kwargs) if accepts_kwargs else {
+            key: value for key, value in kwargs.items() if key in allowed}
+    except (TypeError, ValueError):  # noqa: BLE001 - 拿不到签名就原样传
+        filtered = dict(kwargs)
+    return target(**filtered)
 
 
 def generate_image_repaint(source_paths, api_type: str = None, config_path: str = None, model: str = None, resolution: str = None, aspect_ratio: str = None, prompt: str = None, prompt_suffix: str = None, use_detail_suffix: bool = None, repeat: int = None, save_sub_dir: str = None, file_prefix: str = None, cancel_check: callable = None, log_callback=None, return_metadata: bool = False, extra_reference_paths=None, content_guard=False, request_timeout=None, retry_limit=None, budget_run_id=None, refine=False, refine_background_model=None, refine_clothing_model=None) -> list:

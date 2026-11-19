@@ -438,12 +438,18 @@ def _response_refusal_text(response) -> str:
 
 
 def _make_client(api_key: str, base_url: str, timeout=None):
-    """建备用端点客户端；测试里 monkeypatch 本函数即可完全离线。"""
+    """建备用端点客户端；测试里 monkeypatch 本函数即可完全离线。
+
+    代理策略跟主通道一致（`utils.net_proxy`）：默认直连，不读系统代理。
+    """
     from openai import OpenAI
+
+    from utils.net_proxy import openai_http_kwargs
 
     kwargs: dict = {"api_key": api_key, "base_url": base_url}
     if timeout:
         kwargs["timeout"] = timeout
+    kwargs.update(openai_http_kwargs())
     return OpenAI(**kwargs)
 
 
@@ -560,10 +566,19 @@ def call_with_refusal_fallback(
         if not enabled or not fb.base_url or not fb.api_key or not fb.model:
             raise primary_error
         if not should_use_fallback(primary_error, fb.trigger):
+            # 「勾了备用方案还是没切」最常见的误解：勾选框只负责启用，真正决定切不切的是
+            # 触发条件。连接/超时失败不是「被拒」，refusal 模式下就该原地重试 —— 日志里
+            # 直接把该改哪个下拉写出来，省得再翻文档。
+            hint = ""
+            if fb.trigger == TRIGGER_REFUSAL and _is_timeout_error(primary_error):
+                hint = (
+                    "（连接/超时失败不属于「被拒」类；想让这类失败也切过去，"
+                    "把「备用触发条件」改成『第一选择任何失败时』）"
+                )
             _log(
                 log_callback,
                 f"{step_label} 第一选择失败（{type(primary_error).__name__}），"
-                f"触发条件为「{fb.trigger}」→ 不切备用端点。",
+                f"触发条件为「{fb.trigger}」→ 不切备用端点。{hint}",
             )
             raise primary_error
         # client 自带的 base_url 比调用方传的字符串更权威（真实客户端一定有）

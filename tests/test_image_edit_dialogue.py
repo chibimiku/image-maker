@@ -229,7 +229,7 @@ def test_backend_snapshot_freezes_node_and_disables_hidden_boost(monkeypatch, tm
     def post(url, **kwargs):
         calls.append((url, kwargs))
         return response
-    monkeypatch.setattr(backend.requests, "post", post)
+    monkeypatch.setattr(backend, "http_post", post)
     monkeypatch.setattr(backend, "get_api_config", lambda **kw: pytest.fail("snapshot must be used"))
     monkeypatch.setattr(backend, "_generate_request_replay", lambda *a, **kw: {})
     result = backend.generate_image_aigc2d(prompt="only recolour", model="gemini-configured", aspect_ratio="auto",

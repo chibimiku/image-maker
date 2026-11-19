@@ -35,6 +35,19 @@ from modules.image_analysis.analysis_pipeline import (  # noqa: E402
 
 DEFAULT_DIR = os.path.join(BASE_DIR, "data", "20260903", "fashion-generate")
 
+# GUI 的「首图接口模式」下拉只有 auto / edits 两个 data 值（见 SingleAnalyzerWidget
+# 里 gpt_first_pass_mode.addItem）。`generate` 是早期 CLI 用的旧名：直接传给下拉会
+# 因为 findData 找不到而抛「gpt_first_pass_mode 不支持选项 'generate'」，所以在这里归一。
+FIRST_PASS_MODE_ALIASES = {"generate": "auto"}
+
+
+def normalize_first_pass_mode(value) -> str:
+    """把 CLI 的 --first-pass-mode 值归一成 GUI 下拉认的 data 值。"""
+    text = str(value or "").strip()
+    if not text:
+        return "auto"
+    return FIRST_PASS_MODE_ALIASES.get(text, text)
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Headless 单图全链路分析（投稿格式落地）")
@@ -67,7 +80,10 @@ def main() -> int:
     parser.add_argument("--region", choices=["stable-four", *REGION_LABELS],
                         default="stable-four", help="局部重绘区域 key，或 stable-four（UI 默认）")
     parser.add_argument("--scope", choices=["full", "person_only", "person_noface", "details", "lines_only"], default="full")
-    parser.add_argument("--first-pass-mode", choices=["generate", "edits"], default="generate")
+    parser.add_argument("--first-pass-mode", choices=["auto", "edits", "generate"], default="auto",
+                        help="首图接口模式：auto=自动（有参考图走 edits、无图走 generations）、"
+                             "edits=图片输入接口；generate 是旧名，等价于 auto（GUI 下拉里没有 generate，"
+                             "传它会因为 currentData 匹配失败直接报错）")
     parser.add_argument("--quality", choices=["low", "medium", "high"], default="high")
     parser.add_argument("--size-follow-input", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--tone", action="store_true")
@@ -143,7 +159,8 @@ def main() -> int:
                    "upscale_by": args.upscale_by, "webp_target_mb": args.webp_target_mb,
                    "repaint": args.repaint, "structure": args.structure, "local": args.local,
                    "region": args.region, "scope": args.scope,
-                   "first_pass_mode": args.first_pass_mode, "quality": args.quality,
+                   "first_pass_mode": normalize_first_pass_mode(args.first_pass_mode),
+                   "quality": args.quality,
                    "size_follow_input": args.size_follow_input, "tone": args.tone,
                    "tone_target": args.tone_target, "ink": args.ink,
                    "text_model": args.text_model, "image_api": args.image_api,

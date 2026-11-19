@@ -1168,7 +1168,13 @@ class StyleIterativeWorkerThread(QThread):
     def run(self):
         try:
             self._check_cancel()
-            client = OpenAI(api_key=self.api_key, base_url=self.base_url, timeout=self.timeout_seconds)
+            from utils.net_proxy import openai_http_kwargs
+            client = OpenAI(
+                api_key=self.api_key,
+                base_url=self.base_url,
+                timeout=self.timeout_seconds,
+                **openai_http_kwargs(),
+            )
         except Exception as e:
             self.log_signal.emit(f"初始化 API 客户端失败: {e}")
             self.finish_signal.emit("error", "", "")

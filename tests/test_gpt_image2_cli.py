@@ -181,7 +181,7 @@ def test_run_saves_image_via_aigc2d_channel(cli, config_path, tmp_path, monkeypa
         captured["kwargs"] = kwargs
         return _FakeResponse({"data": [{"b64_json": base64.b64encode(TINY_PNG).decode()}], "output_format": "png"})
 
-    monkeypatch.setattr(api_backend.requests, "post", fake_post)
+    monkeypatch.setattr(api_backend, "http_post", fake_post)
 
     code = cli.main([
         "--config", config_path,
@@ -213,7 +213,7 @@ def test_prompt_file_supports_size_override(cli, config_path, tmp_path, monkeypa
         captured.append(kwargs)
         return _FakeResponse({"data": [{"b64_json": base64.b64encode(TINY_PNG).decode()}], "output_format": "png"})
 
-    monkeypatch.setattr(api_backend.requests, "post", fake_post)
+    monkeypatch.setattr(api_backend, "http_post", fake_post)
 
     prompt_file = tmp_path / "prompts.txt"
     prompt_file.write_text(
@@ -235,7 +235,7 @@ def test_run_failure_returns_exit_1(cli, config_path, tmp_path, monkeypatch, cap
     def fake_post(url, **kwargs):
         return _FakeResponse({"error": {"message": "moderation_blocked"}})
 
-    monkeypatch.setattr(api_backend.requests, "post", fake_post)
+    monkeypatch.setattr(api_backend, "http_post", fake_post)
 
     code = cli.main(["--config", config_path, "--prompt", "x", "--output-subdir", "cli-fail"])
 
@@ -251,7 +251,7 @@ def test_timeout_override_writes_temp_config(cli, config_path, tmp_path, monkeyp
         seen["timeout"] = kwargs.get("timeout")
         return _FakeResponse({"data": [{"b64_json": base64.b64encode(TINY_PNG).decode()}], "output_format": "png"})
 
-    monkeypatch.setattr(api_backend.requests, "post", fake_post)
+    monkeypatch.setattr(api_backend, "http_post", fake_post)
 
     code = cli.main(["--config", config_path, "--prompt", "x", "--timeout", "123", "--output-subdir", "cli-timeout"])
 

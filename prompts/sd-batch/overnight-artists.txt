@@ -1,0 +1,35 @@
+# 通宵挂机画师池：每张图随机取 1 行插入 prompt，权重固定 (tag:1.2)
+# danbooru 画师 tag（下划线写法）；# 开头为注释行；直接编辑增删即可，改完无需重启进程，下一张生效
+mika_pikazo
+red_juice
+ciloranko
+as109
+fkey
+huanxiang_heitu
+kani_biimu
+ricegnaw
+rella
+neco
+ke-ta
+anmi
+kantoku
+wada_kazu
+mery
+40hara
+quasarcake
+tiv
+gozz
+jingo
+ponkan_8
+yoneyama_mai
+kawacy
+artgerm
+wlop
+rossdraws
+so-bin
+abec
+tony_taka
+hiten
+rurudo
+kisen
+haimura_kiyotaka

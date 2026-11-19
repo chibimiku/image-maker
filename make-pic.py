@@ -18,7 +18,9 @@ from PyQt6.QtGui import QPixmap, QIcon, QImage
 
 from PIL import Image
 # 导入我们独立出去的 API 请求模块
-from modules.others.api_backend import generate_image_whatai, generate_image_aigc2d, get_api_config, load_config
+from modules.others.api_backend import (generate_image_whatai, generate_image_aigc2d,
+                                        generate_image_minimax_h3, is_minimax_h3_api,
+                                        get_api_config, load_config)
 from utils.gui_entry import configure_qt_application_attributes
 from utils.styles import (style_prompt, build_style_entry, enabled_style_names, normalize_style_entry,
                           style_ref_image, style_prompt_compressed)
@@ -717,6 +719,17 @@ class CyberNikiTab(QWidget):
                     aspect_ratio=aspect_ratio,
                     instructions=instructions,
                     api_type=current_api
+                )
+            elif is_minimax_h3_api(current_api):
+                saved_files = generate_image_minimax_h3(
+                    prompt=text_prompt,
+                    image_paths=image_paths,
+                    model=model_name,
+                    aspect_ratio=aspect_ratio,
+                    instructions=instructions,
+                    api_type=current_api,
+                    resolution=api_config.get("resolution", "4K"),
+                    output_format=api_config.get("output_format", "png")
                 )
             else:
                 saved_files = generate_image_whatai(

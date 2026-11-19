@@ -15,7 +15,8 @@ from openai import OpenAI
 
 # 复用已有的工具函数
 from modules.image_analysis.single_analyzer import compress_and_encode_image, calculate_closest_aspect_ratio
-from modules.others.api_backend import generate_image_whatai, generate_image_aigc2d
+from modules.others.api_backend import (generate_image_whatai, generate_image_aigc2d,
+                                       generate_image_minimax_h3, is_minimax_h3_api)
 from utils.prompt_loader import PROMPTS_DIR
 from utils.styles import style_ref_image, ref_image_valid, build_ref_gen_params
 from utils.style_ref_widget import StyleRefModeCombo
@@ -81,6 +82,19 @@ class ImageEditWorker(QThread):
                     file_prefix=os.path.splitext(os.path.basename(self.image_path))[0],
                     cancel_check=lambda: self.isInterruptionRequested(),
                     face_quality_boost=not bool(self.style_ref_paths),
+                    post_instructions=self.post_instructions
+                )
+            elif is_minimax_h3_api(api_type):
+                saved_files = generate_image_minimax_h3(
+                    prompt=self.prompt,
+                    image_paths=[self.image_path] + self.style_ref_paths,
+                    model=img_model,
+                    aspect_ratio=aspect_ratio,
+                    instructions=self.style_instructions,
+                    api_type=api_type,
+                    save_sub_dir="image-edit",
+                    file_prefix=os.path.splitext(os.path.basename(self.image_path))[0],
+                    cancel_check=lambda: self.isInterruptionRequested(),
                     post_instructions=self.post_instructions
                 )
             else:

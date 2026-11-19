@@ -106,7 +106,7 @@ def test_transport_timeout_retry_are_per_call(images, monkeypatch, tmp_path):
     def post(*args, **kwargs):
         calls.append(kwargs)
         raise requests.exceptions.ReadTimeout('timeout')
-    monkeypatch.setattr(api.requests, 'post', post)
+    monkeypatch.setattr(api, 'http_post', post)
     api.generate_image_aigc2d('repair', image_paths=[images[0]], request_timeout=360,
         retry_limit=0, save_sub_dir=str(tmp_path))
     assert len(calls) == 1 and calls[0]['timeout'] == 360

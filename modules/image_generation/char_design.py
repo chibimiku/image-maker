@@ -9,7 +9,8 @@ from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QThreadPool, QRunnable, QObject
 from PyQt6.QtGui import QPixmap, QImageReader
 
-from modules.others.api_backend import generate_image_whatai, generate_image_aigc2d
+from modules.others.api_backend import (generate_image_whatai, generate_image_aigc2d,
+                                        generate_image_minimax_h3, is_minimax_h3_api)
 from utils.image_upscale_runtime import JpgAutoUpscaleThread, normalize_upscale_options
 from utils.prompt_loader import PROMPTS_DIR
 from utils.styles import style_ref_image, ref_image_valid, build_ref_gen_params
@@ -212,6 +213,21 @@ class CharDesignWorker(QRunnable):
                     resolution=resolution if resolution != "默认" else "",
                     return_metadata=True,
                     face_quality_boost=self.task_info.get('face_quality_boost', True),
+                    cancel_check=lambda: self.is_stopped_func(),
+                    post_instructions=self.task_info.get('post_instructions', '')
+                )
+            elif is_minimax_h3_api(api_type):
+                generation_result = generate_image_minimax_h3(
+                    prompt=full_prompt,
+                    image_paths=image_paths,
+                    model=img_model,
+                    aspect_ratio=aspect_ratio,
+                    instructions="",
+                    api_type=api_type,
+                    save_sub_dir=save_dir,
+                    file_prefix=prompt_item.get('id', ''),
+                    resolution=resolution if resolution != "默认" else "",
+                    return_metadata=True,
                     cancel_check=lambda: self.is_stopped_func(),
                     post_instructions=self.task_info.get('post_instructions', '')
                 )

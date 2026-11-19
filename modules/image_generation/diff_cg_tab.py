@@ -460,7 +460,8 @@ class DiffCgScriptThread(QThread):
                 raise ValueError("输入图片不存在")
 
             self.log.emit("开始调用 LLM 生成差分CG剧本 JSON ...")
-            client = OpenAI(api_key=api_key, base_url=base_url)
+            from utils.net_proxy import openai_http_kwargs
+            client = OpenAI(api_key=api_key, base_url=base_url, **openai_http_kwargs())
             image_data_url = _to_data_url(self.image_path)
 
             system_prompt = read_prompt_file(DIFF_CG_SCRIPT_SYSTEM_FILE).strip()
@@ -521,7 +522,8 @@ class DiffCgAnchorThread(QThread):
                 raise ValueError("输入图片不存在")
 
             self.log.emit("开始智能提取人物锚点 prompt ...")
-            client = OpenAI(api_key=api_key, base_url=base_url)
+            from utils.net_proxy import openai_http_kwargs
+            client = OpenAI(api_key=api_key, base_url=base_url, **openai_http_kwargs())
             image_data_url = _to_data_url(self.image_path)
             system_prompt = read_prompt_file(DIFF_CG_ANCHOR_SYSTEM_FILE).strip()
             user_text = render_prompt_file(

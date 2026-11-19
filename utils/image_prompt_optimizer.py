@@ -46,7 +46,9 @@ def optimize_image_prompt(brief, context=None, config_path=None, log_callback=No
     fallback = load_fallback_config(config_path, require_vision=False)
     if log_callback:
         log_callback(f"提示词优化：文字分析模型 {cfg['model']}；只发送文字与界面选项")
-    client = OpenAI(base_url=cfg["base_url"], api_key=cfg["api_key"], timeout=120, max_retries=0)
+    from utils.net_proxy import openai_http_kwargs
+    client = OpenAI(base_url=cfg["base_url"], api_key=cfg["api_key"], timeout=120, max_retries=0,
+                    **openai_http_kwargs())
     payload = {
         "model": cfg["model"],
         "messages": [

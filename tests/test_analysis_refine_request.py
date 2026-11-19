@@ -35,6 +35,31 @@ def client_for(call):
                            api_key="secret-not-to-be-saved")
 
 
+def test_reasoning_effort_is_forwarded_when_configured(diagnostic_root, monkeypatch):
+    """Step 2 关思考能快 6–7 倍，配置了 nsfw_reasoning_effort 就必须真传给 SDK。"""
+    requests = []
+
+    def call(**kwargs):
+        requests.append(kwargs)
+        return _FakeResponse(json.dumps(STEP1_RESULT))
+
+    monkeypatch.setattr("utils.analysis_secondary.secondary_reasoning_effort", lambda: "none")
+    module.step_2_refine_description(STEP1_RESULT, client_for(call), "test-model")
+    assert requests[0]["reasoning_effort"] == "none"
+
+
+def test_reasoning_effort_is_omitted_when_unset(diagnostic_root, monkeypatch):
+    requests = []
+
+    def call(**kwargs):
+        requests.append(kwargs)
+        return _FakeResponse(json.dumps(STEP1_RESULT))
+
+    monkeypatch.setattr("utils.analysis_secondary.secondary_reasoning_effort", lambda: "")
+    module.step_2_refine_description(STEP1_RESULT, client_for(call), "test-model")
+    assert "reasoning_effort" not in requests[0]
+
+
 def test_editor_request_preserves_source_and_uses_own_system(diagnostic_root):
     requests = []
     source = dict(STEP1_RESULT, aspect_ratio="16:9")

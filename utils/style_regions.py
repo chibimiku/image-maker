@@ -68,7 +68,8 @@ def propose_regions(path, config, timeout=600, force=False):
     with Image.open(path) as source:
         image = ImageOps.exif_transpose(source).convert("RGB")
         mime, encoded = compress_and_encode_image(image, max_dim=2048, quality=95)
-    client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout)
+    from utils.net_proxy import openai_http_kwargs
+    client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout, **openai_http_kwargs())
     response = client.chat.completions.create(model=model, max_completion_tokens=7000,
         response_format={"type": "json_object"}, messages=[{"role": "user", "content": [
             {"type": "text", "text": prompt},

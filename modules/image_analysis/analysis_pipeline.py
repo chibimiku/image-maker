@@ -70,7 +70,9 @@ def analyze_image_step1(image_path: str, api_type: str = "aigc2d", timeout_secon
         _log(log_callback, "⚠️ 跳过分析：API 配置缺失（api_key/base_url）")
         return None
 
-    client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout_seconds)
+    from utils.net_proxy import openai_http_kwargs
+
+    client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout_seconds, **openai_http_kwargs())
     return step_1_analyze_image(
         image_path, client, model,
         log_callback=(lambda m: _log(log_callback, m)),
@@ -124,7 +126,10 @@ def analyze_single_image(image_path: str, config: dict, timeout_seconds: int = 3
             "或检查 conf/config.json 顶层的 api_key / model"
         )
 
-    client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout_seconds)
+    from utils.net_proxy import describe_current, openai_http_kwargs
+
+    client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout_seconds, **openai_http_kwargs())
+    _log(log_callback, f"网络：{describe_current()}")
 
     _log(log_callback, "== 本地 booru tagger ==")
     local_booru_tags = predict_local_booru_tags(

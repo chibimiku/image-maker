@@ -38,7 +38,8 @@ class TextPromptGenThread(QThread):
     def run(self):
         self.log_signal.emit("开始生成提示词，请稍候...")
         try:
-            client = OpenAI(api_key=self.api_key, base_url=self.base_url)
+            from utils.net_proxy import openai_http_kwargs
+            client = OpenAI(api_key=self.api_key, base_url=self.base_url, **openai_http_kwargs())
             system_prompt = read_prompt_file(PROMPT_GENERATOR_SYSTEM_FILE).strip()
             user_prompt = render_prompt_file(
                 PROMPT_GENERATOR_USER_FILE,

@@ -1,17 +1,40 @@
+"""AI 图像辅助创作工具箱 —— 主程序（主窗口 / Tab 组织 / 跨模块联动）。
+
+启动分两段，都在启动 Loading 界面（`utils/startup_splash.py`）后面跑：
+
+1. `python app.py` 时本文件先交给 `utils/startup_boot.py`：它亮出 Loading 界面，
+   再在后台线程里 `import app`，也就是执行下面的重型导入；
+2. 导入完成后由引导流程在主线程构建 `AppWindow`，期间用 `_boot_stage()` 推进进度。
+
+被 `import app` 时（测试、引导线程）顶部这段 `__main__` 分支不会执行，
+行为与过去完全一致。
+"""
 import os
+import sys
+
+if __name__ == "__main__":
+    from utils.startup_boot import bootstrap_main
+
+    sys.exit(bootstrap_main())
+
 import json
 import hashlib
 import datetime
 from utils.gui_entry import redirect_stdio_for_windows_gui_entry, warm_up_optional_module
+from utils.startup_splash import boot_stage as _boot_stage
 
 redirect_stdio_for_windows_gui_entry()
+_boot_stage("预热模型运行时", 0.10)
 warm_up_optional_module("onnxruntime", skip_env_var="IMAGE_MAKER_SKIP_ONNXRUNTIME_PRELOAD")
+_boot_stage("加载界面框架", 0.15)
 from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QSpinBox,
                              QLabel, QPushButton, QPlainTextEdit, QLineEdit, QInputDialog,
                              QComboBox, QFormLayout, QMessageBox, QTabWidget, QCheckBox,
                              QFileDialog, QDoubleSpinBox)
 from PyQt6.QtCore import QThread, pyqtSignal
 from openai import OpenAI
+
+_boot_stage("加载功能模块", 0.26)
 
 # 引入抽离出去的独立组件
 from modules.image_analysis.style_analyzer import StyleAnalyzerWidget
@@ -27,6 +50,7 @@ from modules.image_generation.image_edit import ImageEditWidget
 from modules.image_generation.char_design import CharDesignWidget
 from modules.image_analysis.pic_cate_tab import PicCateWidget
 from modules.image_analysis.json_dataset_tab import JsonDatasetWidget
+_boot_stage("加载图片分析模块", 0.34)
 from modules.image_generation.webp_compressor import DragDropCompressor
 from modules.image_generation.flux2_client_tab import Flux2ClientWidget
 from modules.image_generation.upscaler_tab import UpscalerTabWidget
@@ -35,6 +59,7 @@ from modules.image_generation.sd_workflow_tab import SdWebuiSettingsWidget, SdWo
 from modules.others.booru_tag_generator import BooruTagGeneratorWidget
 from modules.fashion_collection.collector_tab import FashionCollectorWidget
 from modules.image_generation.diff_cg_tab import DiffCgTabWidget
+_boot_stage("加载图片生成模块", 0.50)
 # 【新增】视频生成(MiniMax-H3)
 from modules.video_generation.video_gen_tab import VideoGenWidget
 # 【新增】gpt-image-2 专用生图/编辑 Tab（同界面切换 new.aigc2d / autodl）
@@ -45,6 +70,8 @@ from modules.reference.tag_quick_ref_tab import TagQuickRefWidget
 from utils.image_upscale_runtime import normalize_upscale_options
 from utils.styles import (normalize_style_entry, build_style_entry, enabled_style_names,
                           ref_image_valid)
+_boot_stage("加载其它功能模块", 0.62)
+
 # 文本 / NSFW 两把密钥的统一解析（环境变量 > .env > conf/config.json）
 from modules.others.api_backend import (
     resolve_api_key,
@@ -62,6 +89,14 @@ from utils.llm_retry import (
     DEFAULT_RETRY_TIMES as DEFAULT_TEXT_RETRY_TIMES,
     DEFAULT_RETRY_INTERVAL_SECONDS as DEFAULT_TEXT_RETRY_INTERVAL_SECONDS,
 )
+# 分析请求的代理开关（默认直连，见 utils/net_proxy.py）
+from utils.net_proxy import (
+    DEFAULT_ANALYSIS_PROXY_ENABLED,
+    DEFAULT_ANALYSIS_PROXY_URL,
+    PROXY_ENABLED_KEY as ANALYSIS_PROXY_ENABLED_KEY,
+    PROXY_URL_KEY as ANALYSIS_PROXY_URL_KEY,
+    resolve_proxy_settings as resolve_analysis_proxy_settings,
+)
 # 备用分析端点（第一选择拒绝分析图片时改走第二个端点，实现见 utils/analysis_fallback.py）
 from utils.analysis_fallback import (
     DEFAULT_TRIGGER as DEFAULT_FALLBACK_TRIGGER,
@@ -72,6 +107,8 @@ from utils.analysis_fallback import (
     resolve_fallback_api_key,
     resolve_fallback_trigger,
 )
+
+_boot_stage("加载接口与配置", 0.74)
 
 DEFAULT_FALLBACK_ENABLED = True
 
@@ -195,7 +232,8 @@ class ModelFetchThread(QThread):
 
     def run(self):
         try:
-            client = OpenAI(api_key=self.api_key, base_url=self.base_url)
+            from utils.net_proxy import openai_http_kwargs
+            client = OpenAI(api_key=self.api_key, base_url=self.base_url, **openai_http_kwargs())
             models = client.models.list()
             model_names = sorted([m.id for m in models.data])
             self.success_signal.emit(model_names, self.current_text)
@@ -204,11 +242,16 @@ class ModelFetchThread(QThread):
 
 class AppWindow(QWidget):
     def closeEvent(self, event):
+        # 托盘挂载时点关闭 = 隐藏到托盘（任务继续），完全退出走托盘菜单并落到原有关闭逻辑
+        tray = getattr(self, "_tray", None)
+        if tray is not None and tray.handle_close_event(event):
+            return
         from utils.gui_shutdown import defer_close_until_threads_finish
         if not defer_close_until_threads_finish(self, event):
             super().closeEvent(event)
 
     def __init__(self):
+        _boot_stage("准备主窗口", 0.87)
         super().__init__()
         self.styles_data = DEFAULT_STYLES.copy()
         self._style_sync_enabled = False
@@ -235,6 +278,7 @@ class AppWindow(QWidget):
 
         self.initUI()
         self.load_config()
+        _boot_stage("读取画风预设", 0.97)
         self.load_styles_config()
         self._style_sync_enabled = True
         if self.last_used_style not in enabled_style_names(self.styles_data):
@@ -256,6 +300,7 @@ class AppWindow(QWidget):
         self.settings_root_tab = QWidget()
         
         # 【Tab 1: 单图内容分析】
+        _boot_stage("构建界面：图片分析页", 0.88)
         self.single_analyzer_tab = SingleAnalyzerWidget(
             config_getter_func=self.get_text_config,
             img_config_getter_func=self.get_img_config,
@@ -288,6 +333,7 @@ class AppWindow(QWidget):
         self.single_analyzer_tab.main_style_combo.currentTextChanged.connect(self.sync_selected_style)
 
         # 【新增 Tab 3: 批量提示词与生图】
+        _boot_stage("构建界面：图片生成页", 0.90)
         self.prompt_generator_tab = PromptGeneratorWidget(
             config_getter_func=self.get_text_config,
             img_config_getter_func=self.get_img_config,
@@ -399,6 +445,7 @@ class AppWindow(QWidget):
         self.booru_tag_generator_tab = BooruTagGeneratorWidget()
         self.fashion_collector_tab = FashionCollectorWidget(project_root=BASE_DIR)
 
+        _boot_stage("构建界面：装配标签页", 0.92)
         analysis_layout = QVBoxLayout()
         analysis_layout.addWidget(self.analysis_tabs)
         analysis_layout.setContentsMargins(0, 0, 0, 0)
@@ -461,6 +508,7 @@ class AppWindow(QWidget):
         self.main_tabs.addTab(self.reference_root_tab, "资料")
 
         # 【Tab 8: 全局配置】
+        _boot_stage("构建界面：全局配置页", 0.94)
         self.config_tabs = QTabWidget()
         
         # 3.1 文本分析配置
@@ -487,6 +535,35 @@ class AppWindow(QWidget):
         self.text_timeout_spin.setSuffix(" 秒")
         self.text_timeout_spin.setToolTip("文本分析类接口的单次请求超时；每次调用单独计时，不是整条分析流程的总时限。")
         text_layout.addRow("文本分析单次请求超时:", self.text_timeout_spin)
+
+        # ============ 分析请求的代理开关（默认直连） ============
+        # httpx（openai SDK 的传输层）默认 trust_env=True，Windows 上 getproxies() 会读注册表里的
+        # 系统代理：本机开了 Clash 系统代理时，分析请求全被塞进那个代理，代理慢就表现成「一路超时」。
+        proxy_row = QHBoxLayout()
+        self.analysis_proxy_cb = QCheckBox("走代理")
+        self.analysis_proxy_cb.setChecked(DEFAULT_ANALYSIS_PROXY_ENABLED)
+        self.analysis_proxy_cb.setToolTip(
+            "不勾（默认）：分析请求强制直连 —— 既不读 Windows 系统代理，也不读 HTTP_PROXY/HTTPS_PROXY/ALL_PROXY。\n"
+            "勾上：显式走右边这个代理地址（留空则跟随系统代理）。\n"
+            "环境变量 IMAGE_MAKER_ANALYSIS_PROXY=direct 可强制直连。保存后立即生效，不用重启。"
+        )
+        proxy_row.addWidget(self.analysis_proxy_cb)
+        self.analysis_proxy_url_input = QLineEdit(DEFAULT_ANALYSIS_PROXY_URL)
+        self.analysis_proxy_url_input.setPlaceholderText("例如 http://127.0.0.1:7897（留空=跟随系统代理）")
+        self.analysis_proxy_url_input.setEnabled(DEFAULT_ANALYSIS_PROXY_ENABLED)
+        proxy_row.addWidget(self.analysis_proxy_url_input, stretch=1)
+        text_layout.addRow("分析代理:", proxy_row)
+
+        self.analysis_proxy_hint = QLabel("")
+        self.analysis_proxy_hint.setWordWrap(True)
+        self.analysis_proxy_hint.setStyleSheet("color: #4a6b8a;")
+        text_layout.addRow("", self.analysis_proxy_hint)
+
+        self.analysis_proxy_cb.toggled.connect(self._on_analysis_proxy_toggled)
+        self.analysis_proxy_url_input.editingFinished.connect(
+            lambda: self.save_text_config(silent=True)
+        )
+        # ======================================================
 
         self.booru_tag_limit_spin = QSpinBox()
         self.booru_tag_limit_spin.setRange(1, 200)
@@ -799,6 +876,7 @@ class AppWindow(QWidget):
         self.main_tabs.setCurrentIndex(0)
         main_layout.addWidget(self.main_tabs)
         self.setLayout(main_layout)
+        _boot_stage("界面已就绪，读取配置", 0.96)
 
     def _img_node_config(self, api_type):
         """取某个图片节点的配置（已合入 .env / 环境变量里的节点定义，含 `env_slug`）。"""
@@ -904,6 +982,28 @@ class AppWindow(QWidget):
         if nsfw_source.startswith("env:"):
             self.nsfw_key_input.setPlaceholderText(f"已由环境变量 {nsfw_source[4:]} 提供，此处留空即可")
             self.nsfw_key_input.setToolTip(f"当前生效：{nsfw_source}（优先级高于 conf/config.json 的 nsfw_api_key）")
+
+    def _on_analysis_proxy_toggled(self, checked):
+        """代理开关只在勾上时可编辑地址，并立刻落盘（下一次请求就按新策略走）。"""
+        field = getattr(self, "analysis_proxy_url_input", None)
+        if field is not None:
+            field.setEnabled(bool(checked))
+        self._refresh_analysis_proxy_hint()
+        self.save_text_config(silent=True)
+
+    def _refresh_analysis_proxy_hint(self):
+        """显示「这次分析实际怎么走网」——代理地址留空/环境变量钉死时都能看出来。"""
+        label = getattr(self, "analysis_proxy_hint", None)
+        if label is None:
+            return
+        try:
+            settings = resolve_analysis_proxy_settings({
+                ANALYSIS_PROXY_ENABLED_KEY: bool(self.analysis_proxy_cb.isChecked()),
+                ANALYSIS_PROXY_URL_KEY: self.analysis_proxy_url_input.text().strip(),
+            })
+            label.setText("当前生效：" + settings.describe())
+        except Exception as exc:  # noqa: BLE001 - 提示失败不影响界面
+            label.setText(f"代理状态读取失败：{type(exc).__name__}: {exc}")
 
     def _apply_fallback_hint(self, config=None):
         """把「备用方案实际会走哪条通道」写清楚（只暴露来源与变量名，不显示密钥值）。
@@ -1194,6 +1294,19 @@ class AppWindow(QWidget):
                     self.nsfw_url_input.setText(config.get("nsfw_base_url", config.get("base_url", "")))
                     self.nsfw_key_input.setText(config.get("nsfw_api_key", ""))
                     self._apply_text_key_hints(config)
+                    # 分析代理开关（默认直连；老配置文件没有这两个键就是「不走代理」）
+                    self.analysis_proxy_cb.blockSignals(True)
+                    self.analysis_proxy_url_input.blockSignals(True)
+                    self.analysis_proxy_cb.setChecked(
+                        bool(config.get(ANALYSIS_PROXY_ENABLED_KEY, DEFAULT_ANALYSIS_PROXY_ENABLED))
+                    )
+                    self.analysis_proxy_url_input.setText(
+                        str(config.get(ANALYSIS_PROXY_URL_KEY, "") or DEFAULT_ANALYSIS_PROXY_URL)
+                    )
+                    self.analysis_proxy_url_input.setEnabled(self.analysis_proxy_cb.isChecked())
+                    self.analysis_proxy_cb.blockSignals(False)
+                    self.analysis_proxy_url_input.blockSignals(False)
+                    self._refresh_analysis_proxy_hint()
                     # 【新增】读取上次保存的画风
                     self.last_used_style = config.get("last_used_style", "默认(无附加)")
                     self.use_nsfw_single = bool(config.get("use_nsfw_single", False))
@@ -1296,6 +1409,8 @@ class AppWindow(QWidget):
                         self.nsfw_model_combo.setCurrentText(saved_nsfw_model)
             except Exception as e:
                 print(f"加载 {CONFIG_FILE} 失败: {e}")
+        # 配置里没有代理键时也要把「当前生效：直连…」显示出来
+        self._refresh_analysis_proxy_hint()
         if hasattr(self, "single_analyzer_tab"):
             self.single_analyzer_tab.set_use_nsfw_default(self.use_nsfw_single)
             self.single_analyzer_tab.set_outfit_check_default(self.enable_outfit_check_single)
@@ -1349,6 +1464,8 @@ class AppWindow(QWidget):
                         self.img_url_input.setText(api_config.get("base_url", "https://api.openai.com/v1"))
                     elif current_api == "openrouter-image":
                         self.img_url_input.setText(api_config.get("base_url", "https://openrouter.ai/api"))
+                    elif current_api in ("minimax-h3", "minimax_h3", "hailuo"):
+                        self.img_url_input.setText(api_config.get("base_url", "https://api.minimax.cn"))
                     else:
                         self.img_url_input.setText(api_config.get("base_url", "https://api.whatai.cc/v1"))
                     self.img_key_input.setText(api_config.get("api_key", ""))
@@ -1586,6 +1703,8 @@ class AppWindow(QWidget):
             "text_retry_enabled": bool(self.text_retry_enabled_cb.isChecked()),
             "text_retry_times": int(self.text_retry_times_spin.value()),
             "text_retry_interval_seconds": int(round(self.text_retry_interval_spin.value() * 60)),
+            ANALYSIS_PROXY_ENABLED_KEY: bool(self.analysis_proxy_cb.isChecked()),
+            ANALYSIS_PROXY_URL_KEY: self.analysis_proxy_url_input.text().strip(),
             **self._collect_fallback_config(),
             "last_used_style": getattr(self, "last_used_style", "默认(无附加)"),
             "upscale_options": normalize_upscale_options(getattr(self, "upscale_options", {})),
@@ -1936,25 +2055,8 @@ class AppWindow(QWidget):
             fetch_btn=self.fetch_nsfw_btn
         )
 
-if __name__ == '__main__':
-    import sys
 
-    # 支持 --auto-quit N ：启动后 N 秒自动退出，避免测试时卡住终端
-    auto_quit_seconds = 0
-    args = sys.argv[1:]
-    if len(args) >= 2 and args[0] == '--auto-quit':
-        try:
-            auto_quit_seconds = int(args[1])
-        except ValueError:
-            auto_quit_seconds = 0
-        sys.argv = [sys.argv[0]] + args[2:]  # 清理参数，避免 Qt 解析报错
-
-    app = QApplication(sys.argv)
-    window = AppWindow()
-    window.show()
-
-    if auto_quit_seconds > 0:
-        from PyQt6.QtCore import QTimer
-        QTimer.singleShot(int(auto_quit_seconds * 1000), app.quit)
-
-    sys.exit(app.exec())
+# 启动流程已整体搬到 `utils/startup_boot.py`（本文件顶部 `if __name__ == "__main__"`
+# 就已经把控制权交给它：先亮启动 Loading 界面，再导入本模块、建主窗口）。
+# 这里不再需要 `if __name__ == '__main__'` 入口块：`python app.py` 与 `python -m app`
+# 都会在上面那段分流里走引导流程。

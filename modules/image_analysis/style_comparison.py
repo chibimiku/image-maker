@@ -277,7 +277,8 @@ def compare_state_in_process(path, config, timeout=600, progress=lambda message:
             if os.path.isfile(batch_path):
                 with open(batch_path, encoding="utf-8") as source:
                     batch_records = json.load(source)
-            client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout)
+            from utils.net_proxy import openai_http_kwargs
+            client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout, **openai_http_kwargs())
             def add_image(content, label, path):
                 mime, encoded = compress_and_encode_image(path, max_dim=1536, quality=90)
                 if not encoded:

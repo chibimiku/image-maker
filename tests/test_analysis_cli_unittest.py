@@ -73,6 +73,48 @@ class AnalysisCliSmoke(unittest.TestCase):
         self.assertEqual(tab.outfit_style_combo.currentText(), "Victorian")
         tab.close()
 
+    def test_first_pass_mode_legacy_generate_maps_to_auto(self):
+        """CLI 的 --first-pass-mode generate 是旧名，必须归一成 GUI 下拉认的 auto。"""
+        from tools.analyze_fashion import normalize_first_pass_mode
+
+        self.assertEqual(normalize_first_pass_mode("generate"), "auto")
+        self.assertEqual(normalize_first_pass_mode("auto"), "auto")
+        self.assertEqual(normalize_first_pass_mode("edits"), "edits")
+        self.assertEqual(normalize_first_pass_mode(""), "auto")
+        self.assertEqual(normalize_first_pass_mode(None), "auto")
+
+    def test_auto_first_pass_mode_is_accepted_by_the_gui_combo(self):
+        """归一后的 auto 必须真能在下拉里选中（否则无头分析一启动就报「不支持选项」）。"""
+        import json
+        from pathlib import Path
+        from modules.image_analysis.single_analyzer import SingleAnalyzerWidget
+        from tools.analysis_gpt_run import apply_analysis_tab_options
+        from tools.analyze_fashion import normalize_first_pass_mode
+
+        styles = json.loads((Path(__file__).resolve().parents[1] / "conf/config-styles.json").read_text(encoding="utf-8"))
+        with patch("modules.image_analysis.single_analyzer.save_analysis_gpt_ui"):
+            tab = SingleAnalyzerWidget(
+                config_getter_func=lambda nsfw=False: ("", "", ""),
+                img_config_getter_func=lambda: ("", "", "", "aigc2d"),
+                styles_getter_func=lambda: styles, save_img_cfg_callback=lambda: None,
+                upscale_options_getter_func=lambda: {}, persist_ui_state=False)
+            tab.update_styles(list(styles))
+        options = {
+            "style": "", "reference_mode": "off", "channel": "gpt",
+            "nsfw": False, "outfit_check": False, "remove_photo_style": False,
+            "save_to_source": False, "jpg_upscale": False, "repaint": True,
+            "structure": False, "local": False, "tone": False, "ink": False,
+            "size_follow_input": True, "quality": "high", "region": "stable-four",
+            "scope": "full", "first_pass_mode": normalize_first_pass_mode("generate"),
+            "tone_target": "style", "outfit_style": "", "upscale_model": "",
+            "upscale_by": 2.0, "webp_target_mb": 10.0,
+        }
+        with patch("modules.image_analysis.single_analyzer.save_analysis_gpt_ui"), \
+             patch("utils.gpt_workflow_settings.postprocess_enabled", return_value=False):
+            apply_analysis_tab_options(tab, options)
+        self.assertEqual(tab.gpt_first_pass_mode.currentData(), "auto")
+        tab.close()
+
     def test_auto_generation_checks_persist_across_widget_restart(self):
         import json
         from pathlib import Path

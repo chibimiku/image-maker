@@ -92,6 +92,9 @@ def init_db():
         conn.execute("ALTER TABLE publish_queue ADD COLUMN chichipui_status TEXT DEFAULT 'pending'")
     if "error_message" not in cols:
         conn.execute("ALTER TABLE publish_queue ADD COLUMN error_message TEXT DEFAULT ''")
+    if "chichipui_image_path" not in cols:
+        # chichi-pui 单张上限 10MB：超限成品的 WebP 变体路径（原图 image_path 永不改动）
+        conn.execute("ALTER TABLE publish_queue ADD COLUMN chichipui_image_path TEXT DEFAULT ''")
     conn.commit()
     _repair_missing_metadata_links(conn)
     missing = check_pending_files(conn)
@@ -424,6 +427,54 @@ def _row_to_item(r) -> dict:
     return item
 
 
+def _chichipui_source_path(db, row) -> str:
+    """chichi-pui 该上传哪个文件：<=10MB 用原图，超限用同目录 WebP 变体（原图保留）。
+
+    变体按需生成并写回 `chichipui_image_path`，生成失败时退回原图（由前端体积上限兜底报错）。
+    """
+    original = str(row["image_path"] or "")
+    columns = row.keys() if hasattr(row, "keys") else []
+    cached = str(row["chichipui_image_path"] or "") if "chichipui_image_path" in columns else ""
+    if cached and os.path.isfile(cached):
+        return cached
+    try:
+        from utils.publish_variant import ensure_publish_variant
+
+        info = ensure_publish_variant(original)
+    except Exception as exc:  # noqa: BLE001 - 压缩失败不该阻断上传，退回原图并留日志
+        print(f"[publish] WebP 变体生成失败，退回原图 {original}: {exc}")
+        return original
+    publish_path = str(info.get("publish_path") or original)
+    if os.path.normcase(os.path.abspath(publish_path)) != os.path.normcase(os.path.abspath(original)):
+        try:
+            db.execute("UPDATE publish_queue SET chichipui_image_path = ?, "
+                       "updated_at = datetime('now','localtime') WHERE uuid = ?",
+                       [publish_path, row["uuid"]])
+            db.commit()
+        except sqlite3.OperationalError:
+            # 老库/精简测试表可能没有 updated_at：退一步只写路径
+            db.execute("UPDATE publish_queue SET chichipui_image_path = ? WHERE uuid = ?",
+                       [publish_path, row["uuid"]])
+            db.commit()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[publish] 记录 chichipui_image_path 失败: {exc}")
+    return publish_path
+
+
+def _row_to_item_for_platform(db, r, platform: str) -> dict:
+    """按平台取不同的上传文件：pixiv 用原图，chichi-pui 超 10MB 时用 WebP 变体。"""
+    item = _row_to_item(r)
+    if platform == "chichipui":
+        source = _chichipui_source_path(db, r)
+        item["publish_image_path"] = source
+        item["publish_image_is_variant"] = os.path.normcase(source) != os.path.normcase(item["image_path"])
+        item["image_base64"] = image_to_base64(source)
+    else:
+        item["publish_image_path"] = item["image_path"]
+        item["publish_image_is_variant"] = False
+    return item
+
+
 @flask_app.route("/api/queue", methods=["GET"])
 def api_list():
     """查询列表：默认 20 条，按时间倒序，支持翻页"""
@@ -480,7 +531,7 @@ def api_latest_pending():
         if not os.path.isfile(row["image_path"]):
             mark_queue_file_error(db, row["uuid"], "图片文件不存在：" + row["image_path"])
             continue
-        item = _row_to_item(row)
+        item = _row_to_item_for_platform(db, row, platform)
         if not item["image_base64"]:
             mark_queue_file_error(db, row["uuid"], "图片文件为空或无法读取：" + row["image_path"])
             continue
@@ -498,17 +549,28 @@ def api_get_by_uuid(item_uuid):
 
 
 def _guess_mime(path: str) -> str:
-    return mimetypes.guess_type(path)[0] or "application/octet-stream"
+    ext = os.path.splitext(str(path))[1].lower()
+    explicit = {
+        ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg", ".gif": "image/gif", ".bmp": "image/bmp",
+    }
+    # Windows 注册表里 .webp 常常没有登记，mimetypes 会退成 octet-stream，浏览器拿不到可预览类型
+    return explicit.get(ext) or mimetypes.guess_type(path)[0] or "application/octet-stream"
 
 
 @flask_app.route("/api/queue/<item_uuid>/image", methods=["GET"])
 def api_get_image(item_uuid):
-    """返回原始图片二进制（前端可直接 fetch 为 Blob）"""
+    """返回该平台该上传的图片二进制（前端可直接 fetch 为 Blob）。
+
+    `?platform=chichipui` 且原图 >10MB 时返回 WebP 变体（image/webp）；
+    原始 PNG/JPG 始终保留在 `image_path`，pixiv 端仍取原图。
+    """
     db = get_db()
-    row = db.execute("SELECT image_path FROM publish_queue WHERE uuid = ?", [item_uuid]).fetchone()
+    platform = request.args.get("platform", "pixiv", type=str)
+    row = db.execute("SELECT * FROM publish_queue WHERE uuid = ?", [item_uuid]).fetchone()
     if not row:
         return jsonify({"code": 404, "message": "uuid not found"}), 404
-    img_path = row["image_path"]
+    img_path = _chichipui_source_path(db, row) if platform == "chichipui" else row["image_path"]
     if not os.path.isfile(img_path):
         mark_queue_file_error(db, item_uuid, "图片文件不存在：" + img_path)
         return jsonify({"code": 404, "message": "image file not found on disk"}), 404
@@ -630,6 +692,19 @@ def add_to_queue(image_path: str, json_path_override: str | None = None) -> dict
             [item_uuid, image_path, image_md5, json_path, metadata_str, now, now],
         )
         conn.commit()
+        # chichi-pui 单张 10MB：入队时就把 WebP 变体算好（原图保留、绝不覆盖），
+        # 这样油猴拉 latest-pending 时不必等十几秒编码；失败也不阻断入队，上传时还会再试一次。
+        try:
+            from utils.publish_variant import CHICHI_PUI_MAX_BYTES, ensure_publish_variant
+
+            if os.path.getsize(image_path) > CHICHI_PUI_MAX_BYTES:
+                info = ensure_publish_variant(image_path)
+                if info.get("publish_path") and info["publish_path"] != image_path:
+                    conn.execute("UPDATE publish_queue SET chichipui_image_path = ? WHERE uuid = ?",
+                                 [info["publish_path"], item_uuid])
+                    conn.commit()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[publish] 入队时生成 WebP 变体失败（上传时会重试）: {exc}")
         return {"ok": True, "message": f"已加入队列: {item_uuid[:8]}...", "uuid": item_uuid}
     except Exception as e:
         return {"ok": False, "message": str(e), "uuid": None}
@@ -1196,14 +1271,41 @@ class PublishServerWindow(QMainWindow):
         self._signal.log_signal.emit(msg)
 
     def closeEvent(self, event):
+        # 托盘挂载时点关闭 = 隐藏到托盘（Flask 线程继续），完全退出走托盘菜单落到这里
+        tray = getattr(self, "_tray", None)
+        if tray is not None and tray.handle_close_event(event):
+            return
         self._stop_server()
         event.accept()
 
 
 def main():
     app = QApplication(sys.argv)
+
+    # 单实例守卫：已有实例在运行时先唤起它，再询问是否仍要启动新实例
+    listen_single_instance = None
+    from PyQt6.QtWidgets import QMessageBox
+    from utils.single_instance import already_running, notify_running_instance, start_listen
+    if already_running("publish"):
+        notify_running_instance("publish")
+        answer = QMessageBox.question(
+            None, "图片发布 Server",
+            "检测到发布 Server 已在运行，已尝试唤起已有窗口。\n是否仍要启动新实例？",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            sys.exit(0)
+    else:
+        listen_single_instance = start_listen
+
     window = PublishServerWindow()
     window.show()
+
+    from utils.tray_manager import attach_tray
+    tray = attach_tray(window, title="图片发布 Server", letter="PS", color="#2e9e6b")
+    if listen_single_instance is not None:
+        listen_single_instance("publish", tray.show_window)
+
     sys.exit(app.exec())
 
 

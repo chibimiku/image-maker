@@ -484,7 +484,8 @@ class FashionCollectorWidget(QWidget):
                 if "/v1beta/models/" in api_base:
                     api_base = api_base.split("/v1beta/models/")[0] + "/v1"
                 from openai import OpenAI
-                client = OpenAI(api_key=api_key, base_url=api_base, timeout=60)
+                from utils.net_proxy import openai_http_kwargs
+                client = OpenAI(api_key=api_key, base_url=api_base, timeout=60, **openai_http_kwargs())
                 # Use a specific prompt focused on character appearance
                 char_system = (
                     "You are a character design analyst. Analyze the given anime/game character image "
@@ -1186,8 +1187,9 @@ class FashionCollectorWidget(QWidget):
 
             from openai import OpenAI
             from modules.image_analysis.single_analyzer import step_1_analyze_image
+            from utils.net_proxy import openai_http_kwargs
 
-            client = OpenAI(api_key=api_key, base_url=api_base, timeout=timeout_val)
+            client = OpenAI(api_key=api_key, base_url=api_base, timeout=timeout_val, **openai_http_kwargs())
             self.log_signal.emit(f"[批量 #{index}] 分析API: {api_base}, 模型: {model}, 图片: {os.path.basename(image_path)}")
             result = step_1_analyze_image(
                 image_source=image_path,
@@ -1481,7 +1483,8 @@ class FashionCollectorWidget(QWidget):
                 timeout_val = int(cfg.get("timeout", 120))
 
                 from openai import OpenAI
-                client = OpenAI(api_key=api_key, base_url=api_base, timeout=timeout_val)
+                from utils.net_proxy import openai_http_kwargs
+                client = OpenAI(api_key=api_key, base_url=api_base, timeout=timeout_val, **openai_http_kwargs())
                 self.log_signal.emit(f"[分析] API: {api_base}, 模型: {model}, 超时: {timeout_val}s")
 
                 from modules.image_analysis.single_analyzer import step_1_analyze_image

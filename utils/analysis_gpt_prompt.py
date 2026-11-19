@@ -115,8 +115,14 @@ def call_text_model(base_url, api_key, model, system_prompt, user_prompt, timeou
                "messages": [{"role": "system", "content": system_prompt},
                             {"role": "user", "content": content}],
                "max_completion_tokens": max_tokens}
-    resp = requests.post(url, headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                         json=payload, timeout=timeout)
+    from utils.net_proxy import build_requests_session
+    with build_requests_session() as session:
+        resp = session.post(
+            url,
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json=payload,
+            timeout=timeout,
+        )
     resp.raise_for_status()
     data = resp.json()
     if isinstance(data, dict) and data.get("error"):

@@ -150,7 +150,7 @@ def verify_batch_llm(tags: list[dict], start_idx: int, batch_size: int,
 
 
 def load_api_config() -> tuple[str, str, str]:
-    """从 config.json 加载 DeepSeek v4 文本 API 配置"""
+    """从 config.json 加载次级文本 API 配置（默认 aigc2d 的 deepseek-v4.1-flash）"""
     config_path = os.path.join(BASE_DIR, "conf", "config.json")
     with open(config_path, "r", encoding="utf-8") as f:
         config = json.load(f)
@@ -158,7 +158,7 @@ def load_api_config() -> tuple[str, str, str]:
     base_url = config.get("nsfw_base_url", "https://api.deepseek.com")
     # key 走统一解析：IMAGE_MAKER_NSFW_API_KEY（或 .env）优先于 conf/config.json
     api_key = resolve_nsfw_api_key(config)
-    model = config.get("nsfw_model", "deepseek-v4-pro")
+    model = config.get("nsfw_model", "deepseek-v4.1-flash")
 
     if not api_key:
         raise RuntimeError(

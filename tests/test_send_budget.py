@@ -107,7 +107,7 @@ class ImageRetryTests(unittest.TestCase):
                 raise requests.exceptions.ConnectionError("offline")
 
             with patch.object(api_backend, "get_api_config", lambda **kwargs: config), \
-                    patch.object(api_backend.requests, "post", boom), \
+                    patch.object(api_backend, "http_post", boom), \
                     patch.dict(os.environ, {"IMAGE_MAKER_IMAGE_MAX_RETRIES": "0"}):
                 api_backend.generate_image_aigc2d(prompt="x", image_paths=[image], model="m",
                                                   resolution="2K", api_type="aigc2d")
@@ -116,7 +116,7 @@ class ImageRetryTests(unittest.TestCase):
             calls.clear()
             env = {k: v for k, v in os.environ.items() if k != "IMAGE_MAKER_IMAGE_MAX_RETRIES"}
             with patch.object(api_backend, "get_api_config", lambda **kwargs: config), \
-                    patch.object(api_backend.requests, "post", boom), \
+                    patch.object(api_backend, "http_post", boom), \
                     patch.dict(os.environ, env, clear=True):
                 api_backend.generate_image_aigc2d(prompt="x", image_paths=[image], model="m",
                                                   resolution="2K", api_type="aigc2d")
@@ -140,7 +140,7 @@ class ImageRetryTests(unittest.TestCase):
             env["IMAGE_MAKER_SEND_BUDGET_LIMIT"] = "8"
             env["IMAGE_MAKER_SEND_BUDGET_RUN_ID"] = "run-guard"
             with patch.object(api_backend, "get_api_config", lambda **kwargs: config), \
-                    patch.object(api_backend.requests, "post", boom), \
+                    patch.object(api_backend, "http_post", boom), \
                     patch.dict(os.environ, env, clear=True):
                 with self.assertRaises(RuntimeError) as info:
                     api_backend.generate_image_repaint([image], prompt="p", use_detail_suffix=False,

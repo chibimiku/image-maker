@@ -183,7 +183,7 @@ def test_moderation_rejection_is_not_retried_or_rerouted(tmp_path, monkeypatch):
         calls.append(url)
         return _FakeResponse({"error": {"code": "moderation_blocked",
             "message": "Image rejected by safety system"}})
-    monkeypatch.setattr(api_backend.requests, "post", reject)
+    monkeypatch.setattr(api_backend, "http_post", reject)
     assert api_backend.generate_image_aigc2d_gpt(prompt="test", mode="generate") == []
     assert calls == ["https://example.invalid/v1/images/generations"]
 
@@ -203,7 +203,7 @@ def test_generate_with_reference_routes_directly_to_edits(model, tmp_path, monke
         assert kwargs["files"][0][0] == "image[]"
         assert kwargs["data"]["model"] == model
         return _FakeResponse({"data": [{"b64_json": base64.b64encode(TINY_PNG).decode()}]})
-    monkeypatch.setattr(api_backend.requests, "post", post)
+    monkeypatch.setattr(api_backend, "http_post", post)
     quality = "max" if "2.5" in model else "high"
     saved = api_backend.generate_image_aigc2d_gpt(
         prompt="new scene", model=model, quality=quality, image_paths=[str(ref)],
@@ -221,7 +221,7 @@ def test_terminal_parameter_error_is_not_retried_or_rerouted(tmp_path, monkeypat
         response = _FakeResponse({"error": {"code": "unknown_parameter", "param": "image"}})
         response.status_code = 400
         return response
-    monkeypatch.setattr(api_backend.requests, "post", post)
+    monkeypatch.setattr(api_backend, "http_post", post)
     assert api_backend.generate_image_aigc2d_gpt(prompt="test") == []
     assert calls == ["https://example.invalid/v1/images/generations"]
 
@@ -238,11 +238,11 @@ def test_25_quality_is_preserved_and_older_models_reject_it(quality):
 def test_whatai_success_resolves_save_directory_before_downloading(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(api_backend, "get_api_config", _fake_api_config)
-    monkeypatch.setattr(api_backend.requests, "post", lambda *a, **k: _FakeResponse(
+    monkeypatch.setattr(api_backend, "http_post", lambda *a, **k: _FakeResponse(
         {"choices": [{"message": {"content": "![image](https://example.invalid/output.png)"}}]}))
     response = _FakeResponse({})
     response.content = TINY_PNG
-    monkeypatch.setattr(api_backend.requests, "get", lambda *a, **k: response)
+    monkeypatch.setattr(api_backend, "http_get", lambda *a, **k: response)
     output = tmp_path / "saved"
     saved = api_backend.generate_image_whatai(prompt="test", api_type="whatai", save_sub_dir=str(output))
     assert len(saved) == 1
@@ -262,7 +262,7 @@ def test_generation_without_reference_uses_json_generations(tmp_path, monkeypatc
             {"data": [{"b64_json": base64.b64encode(TINY_PNG).decode()}], "output_format": "png", "size": "1024x1536"}
         )
 
-    monkeypatch.setattr(api_backend.requests, "post", fake_post)
+    monkeypatch.setattr(api_backend, "http_post", fake_post)
 
     saved = api_backend.generate_image_aigc2d_gpt(
         prompt="一位少女站在海边",
@@ -295,7 +295,7 @@ def test_generation_with_reference_uses_multipart_edits(tmp_path, monkeypatch):
         captured["kwargs"] = kwargs
         return _FakeResponse({"data": [{"b64_json": base64.b64encode(TINY_PNG).decode()}], "output_format": "png"})
 
-    monkeypatch.setattr(api_backend.requests, "post", fake_post)
+    monkeypatch.setattr(api_backend, "http_post", fake_post)
 
     saved = api_backend.generate_image_aigc2d_gpt(
         prompt="把背景换成日落海滩",
@@ -321,7 +321,7 @@ def test_edit_mode_without_images_aborts(tmp_path, monkeypatch):
         called["post"] = True
         return _FakeResponse({"data": []})
 
-    monkeypatch.setattr(api_backend.requests, "post", fake_post)
+    monkeypatch.setattr(api_backend, "http_post", fake_post)
 
     assert api_backend.generate_image_aigc2d_gpt(prompt="p", mode="edit") == []
     assert called["post"] is False
@@ -505,8 +505,10 @@ def _combo_texts(combo):
 
 def test_model_dropdown_lists_site_gpt_image_family(tab):
     models = _combo_texts(tab.model_combo)
-    # aigc2d 站点有 2.5 的 flare / sunburst 及其 -c 计费版
-    assert models[:6] == [
+    # aigc2d 站点有 2.6（新，排在最前）与 2.5 的 flare / sunburst 及其 -c 计费版
+    assert models[:8] == [
+        "gpt-image-2.6-sunburst",
+        "gpt-image-2.6-flare",
         "gpt-image-2",
         "gpt-image-2-c",
         "gpt-image-2.5-flare",
@@ -608,7 +610,7 @@ def test_pick_gpt_image_models_keeps_order_filters_and_extras():
         models=["claude-opus-4-6", "gpt-image-9-preview", "dall-e-3"],
         extra=["my-custom-model"],
     )
-    assert choices[:3] == ["gpt-image-2", "gpt-image-2-c", "gpt-image-2.5-flare"]
+    assert choices[:3] == ["gpt-image-2.6-sunburst", "gpt-image-2.6-flare", "gpt-image-2"]
     assert "my-custom-model" in choices
     assert "gpt-image-9-preview" in choices
     assert "claude-opus-4-6" not in choices
@@ -632,7 +634,7 @@ def test_list_available_models_gets_v1_models(monkeypatch, tmp_path):
             {"data": [{"id": "gpt-image-2"}, {"id": "gpt-image-2.5-flare"}, {"id": "gpt-image-2"}, {"id": "Kimi-K3"}]}
         )
 
-    monkeypatch.setattr(api_backend.requests, "get", fake_get)
+    monkeypatch.setattr(api_backend, "http_get", fake_get)
 
     models = api_backend.list_available_models(api_type="aigc-2d-gpt", config_path=str(config_path), timeout=5)
 
@@ -702,7 +704,7 @@ def test_tab_routes_final_attachments_on_first_request(
         calls.append((url, kwargs))
         return _FakeResponse({"data": [{"b64_json": base64.b64encode(TINY_PNG).decode()}]})
 
-    monkeypatch.setattr(api_backend.requests, "post", fake_post)
+    monkeypatch.setattr(api_backend, "http_post", fake_post)
     assert len(backend(**params)) == 1
     assert len(calls) == 1
     url, kwargs = calls[0]
@@ -1565,7 +1567,7 @@ def test_aigc2d_channel_appends_prompt_suffix_and_can_skip_face_boost(monkeypatc
         captured["payload"] = json
         return _Resp()
 
-    monkeypatch.setattr(api_backend.requests, "post", _fake_post)
+    monkeypatch.setattr(api_backend, "http_post", _fake_post)
     monkeypatch.setattr(api_backend, "get_api_config", lambda api_type=None, config_path=None: {
         "base_url": "https://new.aigc2d.com/v1beta/models/", "api_key": "k", "timeout": 30, "max_retries": 0,
     })
@@ -1613,8 +1615,8 @@ def test_aigc2d_channel_downloads_file_data_image(monkeypatch, tmp_path):
         def raise_for_status(self):
             return None
 
-    monkeypatch.setattr(api_backend.requests, "post", lambda *args, **kwargs: _PostResp())
-    monkeypatch.setattr(api_backend.requests, "get", lambda *args, **kwargs: _GetResp())
+    monkeypatch.setattr(api_backend, "http_post", lambda *args, **kwargs: _PostResp())
+    monkeypatch.setattr(api_backend, "http_get", lambda *args, **kwargs: _GetResp())
     monkeypatch.setattr(api_backend, "get_api_config", lambda api_type=None, config_path=None: {
         "base_url": "https://new.aigc2d.com/v1beta/models/", "api_key": "k",
         "timeout": 30, "max_retries": 0,
@@ -1653,7 +1655,7 @@ def _capture_image_config(monkeypatch, **kwargs):
         captured["payload"] = json
         return _Resp()
 
-    monkeypatch.setattr(api_backend.requests, "post", _fake_post)
+    monkeypatch.setattr(api_backend, "http_post", _fake_post)
     monkeypatch.setattr(api_backend, "get_api_config", lambda api_type=None, config_path=None: {
         "base_url": "https://new.aigc2d.com/v1beta/models/", "api_key": "k", "timeout": 30, "max_retries": 0,
     })
@@ -1761,7 +1763,7 @@ def test_running_character_reference_and_style_have_matching_ui_and_request(tab,
     def post(_url, **kwargs):
         captured.extend(name for _field, (name, _stream, _mime) in kwargs["files"])
         return _FakeResponse({})
-    monkeypatch.setattr(api_backend.requests, "post", post)
+    monkeypatch.setattr(api_backend, "http_post", post)
     api_backend._post_images_edits_request("https://example.invalid/edits", "test-key",
                                           {}, request["image_paths"], 30)
     assert captured == [Path(path).name for path in request["image_paths"]]
@@ -2344,16 +2346,17 @@ def test_old_config_with_dead_dual_key_still_loads(qapp, tmp_path, monkeypatch):
 
 
 def test_sunburst_default_preserves_configured_and_autodl_model(tmp_path, monkeypatch):
-    assert api_backend.default_gpt_image_model() == "gpt-image-2.5-sunburst"
+    # 2026-11-07：站点新增 gpt-image-2.6（flare / sunburst），默认模型随之上移到 2.6-sunburst。
+    assert api_backend.default_gpt_image_model() == "gpt-image-2.6-sunburst"
     assert api_backend.default_gpt_image_model("autodl") == "gpt-image-2"
-    assert build_gpt_image2_payload("test")["model"] == "gpt-image-2.5-sunburst"
+    assert build_gpt_image2_payload("test")["model"] == "gpt-image-2.6-sunburst"
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(api_backend, "get_api_config", lambda **k: dict(_fake_api_config(), model="gpt-image-2"))
     calls = []
     def post(url, **kwargs):
         calls.append(kwargs["json"])
         return _FakeResponse({"error": {"code": "moderation_blocked"}})
-    monkeypatch.setattr(api_backend.requests, "post", post)
+    monkeypatch.setattr(api_backend, "http_post", post)
     api_backend.generate_image_aigc2d_gpt(prompt="test")
     assert len(calls) == 1 and calls[0]["model"] == "gpt-image-2"
 

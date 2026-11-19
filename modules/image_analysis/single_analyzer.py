@@ -16,7 +16,9 @@ from PyQt6.QtCore import Qt, QThread, pyqtSignal, pyqtSlot, QStringListModel
 from PyQt6.QtGui import QPixmap, QColor, QDesktopServices
 from PyQt6.QtCore import QUrl
 
-from modules.others.api_backend import generate_image_whatai, generate_image_aigc2d, GPT_IMAGE2_MODEL_DEFAULT
+from modules.others.api_backend import (generate_image_whatai, generate_image_aigc2d,
+                                        generate_image_minimax_h3, is_minimax_h3_api,
+                                        GPT_IMAGE2_MODEL_DEFAULT)
 from utils.booru_tags import normalize_booru_tags, filter_facial_degrading_tags, filter_facial_degrading_from_text
 from utils.wd14_tagger import predict_local_booru_tags, merge_prompt_with_local_booru_tags, merge_prompt_with_pixiv_tag_hints
 from utils.styles import (style_prompt, style_ref_image, ref_image_valid, build_ref_gen_params,
@@ -908,6 +910,12 @@ def step_2_refine_description(original_json_data, client, model_name, booru_tag_
                       {"role": "user", "content": refine_prompt}],
             temperature=0.3, max_completion_tokens=16384, timeout=timeout_seconds,
         )
+        # 思考档位：conf/config.json 的 nsfw_reasoning_effort。Step 2 只是改写既有观察，
+        # 实测 DeepSeek 官方 `deepseek-flash` 关思考 3.4s / 默认档 23s，输出结构都合法。
+        from utils.analysis_secondary import secondary_reasoning_effort
+        reasoning_effort = secondary_reasoning_effort()
+        if reasoning_effort:
+            request_kwargs["reasoning_effort"] = reasoning_effort
         diagnostic_path = _save_refine_diagnostic(
             request_kwargs, original_json_data, log_callback=log_callback)
         response = call_with_retry(
@@ -1405,7 +1413,14 @@ class WorkerThread(QThread):
             self.finish_signal.emit({})
             return
         try:
-            client = OpenAI(api_key=self.api_key, base_url=self.base_url, timeout=self.timeout_seconds)
+            from utils.net_proxy import describe_current as _proxy_desc, openai_http_kwargs
+            self.log_signal.emit(f"网络：{_proxy_desc()}")
+            client = OpenAI(
+                api_key=self.api_key,
+                base_url=self.base_url,
+                timeout=self.timeout_seconds,
+                **openai_http_kwargs(),
+            )
         except Exception as e:
             self.last_status = "error"
             self.log_signal.emit(f"初始化 API 客户端失败: {e}")
@@ -1783,6 +1798,20 @@ class ImageGenWorkerThread(QThread):
                 post_instructions=self.post_instructions,
                 face_quality_boost=self.face_quality_boost,
             )
+        elif is_minimax_h3_api(self.api_type):
+            result = generate_image_minimax_h3(
+                prompt=prompt,
+                image_paths=self.image_paths,
+                model=self.model_name,
+                aspect_ratio=self.aspect_ratio,
+                instructions=self.instructions,
+                api_type=self.api_type,
+                resolution=self.resolution,
+                file_prefix=self.file_prefix,
+                return_metadata=self.verbose_debug,
+                cancel_check=lambda: self.isInterruptionRequested(),
+                post_instructions=self.post_instructions,
+            )
         else:
             result = generate_image_whatai(
                 prompt=prompt,
@@ -1831,8 +1860,12 @@ class ImageGenWorkerThread(QThread):
             }
             if self.api_type == "aigc2d":
                 kwargs["face_quality_boost"] = self.face_quality_boost
-            generated = generate_image_aigc2d(**kwargs) if self.api_type == "aigc2d" \
-                else generate_image_whatai(**kwargs)
+            if self.api_type == "aigc2d":
+                generated = generate_image_aigc2d(**kwargs)
+            elif is_minimax_h3_api(self.api_type):
+                generated = generate_image_minimax_h3(**kwargs)
+            else:
+                generated = generate_image_whatai(**kwargs)
             files = list(generated.get("saved_files", []) or []) if isinstance(generated, dict) \
                 else list(generated or [])
             self.last_attempt_files.append((round_index, prompt, list(files)))
@@ -1926,6 +1959,20 @@ class ImageGenWorkerThread(QThread):
                     cancel_check=lambda: self.isInterruptionRequested(),
                     post_instructions=self.post_instructions,
                     face_quality_boost=self.face_quality_boost,
+                )
+            elif is_minimax_h3_api(self.api_type):
+                result = generate_image_minimax_h3(
+                    prompt=self.prompt,
+                    image_paths=self.image_paths,
+                    model=self.model_name,
+                    aspect_ratio=self.aspect_ratio,
+                    instructions=self.instructions,
+                    api_type=self.api_type,
+                    resolution=self.resolution,
+                    file_prefix=self.file_prefix,
+                    return_metadata=self.verbose_debug,
+                    cancel_check=lambda: self.isInterruptionRequested(),
+                    post_instructions=self.post_instructions,
                 )
             else:
                 result = generate_image_whatai(

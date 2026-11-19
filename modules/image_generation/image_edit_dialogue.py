@@ -140,8 +140,9 @@ def request_json(stage, context, attachments, config):
         content.extend([{"type": "text", "text": label},
                         {"type": "image_url", "image_url": {"url": preview_url(path, edge)}}])
     # No SDK retry or refusal fallback: one intentional operation per dispatch.
+    from utils.net_proxy import openai_http_kwargs
     with OpenAI(base_url=normalize_chat_base(config["base_url"]), api_key=config["api_key"],
-                timeout=120, max_retries=0) as client:
+                timeout=120, max_retries=0, **openai_http_kwargs()) as client:
         response = client.chat.completions.create(
             model=config["model"], max_completion_tokens=3500,
             messages=[{"role": "system", "content": read_prompt_file(f"image-edit-dialogue/{stage}.md")},

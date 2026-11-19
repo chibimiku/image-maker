@@ -182,8 +182,12 @@ class TagQuickRefWidget(QWidget):
             label = f"{node.get('title', '')} — {node.get('zh', '')}"
         else:
             tags = node.get("tags") or ([node["tag"]] if node.get("tag") else [])
-            tag_text = " / ".join(tags)
-            label = f"{tag_text} — {node.get('zh', '')}"
+            if tags:
+                tag_text = " / ".join(tags)
+            else:
+                # 无 tag 的纯分类标题节点（wiki 里的 “bisexual”“temperature play”等小标题）
+                tag_text = str(node.get("title") or node.get("label") or "")
+            label = f"{tag_text} — {node.get('zh', '')}" if tag_text else str(node.get("zh", ""))
             self._total_tags += len(tags)
         item = QTreeWidgetItem([label])
         item.setData(0, Qt.ItemDataRole.UserRole, node)
@@ -202,6 +206,8 @@ class TagQuickRefWidget(QWidget):
             parts = list(node.get("tags") or [])
             if not parts and node.get("tag"):
                 parts = [node["tag"]]
+            if node.get("type") == "group_label":
+                parts.append(str(node.get("title") or ""))
             parts += [node.get("zh", ""), node.get("desc", "")] + list(node.get("aliases") or [])
         text = " ".join(str(p) for p in parts).lower()
         return keyword in text
@@ -240,9 +246,10 @@ class TagQuickRefWidget(QWidget):
     def on_selection_changed(self):
         node = self.selected_node()
         self._current_node = node
-        is_tag = bool(node) and node.get("type", "tag") != "link"
-        self.copy_btn.setEnabled(is_tag)
-        self.wiki_btn.setEnabled(bool(node))
+        node_type = (node or {}).get("type", "tag")
+        has_tags = bool(node) and bool(node.get("tags") or node.get("tag"))
+        self.copy_btn.setEnabled(bool(node) and node_type not in ("link", "group_label") and has_tags)
+        self.wiki_btn.setEnabled(bool(node) and (node_type == "link" or has_tags))
         self.render_detail(node)
 
     def render_detail(self, node):
@@ -259,6 +266,22 @@ class TagQuickRefWidget(QWidget):
                 f"<p><b>地址:</b> <a href='{url}'>{url}</a></p>"
                 f"<p style='color:gray'>点击上方链接可在浏览器打开对应分组页面。</p>"
             )
+            return
+
+        if node.get("type") == "group_label":
+            title = html.escape(str(node.get("title", "")))
+            zh = html.escape(str(node.get("zh", "")))
+            desc = html.escape(str(node.get("desc", ""))).replace("\n", "<br>")
+            parts = [f"<h2>{title}</h2>"]
+            if zh:
+                parts.append(f"<p><b>中文翻译:</b> {zh}</p>")
+            if desc:
+                parts.append(f"<p><b>说明:</b> {desc}</p>")
+            parts.append(
+                "<p style='color:gray'>这是 wiki 里的纯文字小标题（本身不是标签），"
+                "下面的条目归在它下面。</p>"
+            )
+            self.detail_browser.setHtml("".join(parts))
             return
 
         tags = node.get("tags") or ([node["tag"]] if node.get("tag") else [])
