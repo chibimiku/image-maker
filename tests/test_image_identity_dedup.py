@@ -357,7 +357,7 @@ class IdenticalModeTest(unittest.TestCase):
 
     def _db(self, rows):
         import sqlite3
-        path = self.tmp / "publish_queue.db"
+        path = self.tmp / "publish # queue.db"
         conn = sqlite3.connect(str(path))
         conn.execute(
             "CREATE TABLE publish_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT,"

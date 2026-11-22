@@ -349,9 +349,9 @@ class AnalyzerWiringTests(unittest.TestCase):
         self.addCleanup(widget.deleteLater)
         return widget
 
-    def test_audit_controls_are_visible_and_default_on(self):
+    def test_audit_controls_are_visible_and_default_off(self):
         widget = self._analyzer()
-        self.assertTrue(widget.gemini_audit_retry.isChecked())
+        self.assertFalse(widget.gemini_audit_retry.isChecked())
         self.assertFalse(widget.gemini_audit_retry.isHidden())
         self.assertEqual(widget.gemini_audit_attempts.currentData(), 2)
 
@@ -370,6 +370,8 @@ class AnalyzerWiringTests(unittest.TestCase):
 
     def test_attempt_cap_is_persisted_with_the_ui_state(self):
         widget = self._analyzer()
+        widget.gen_channel_gemini.setChecked(True)
+        widget.gemini_audit_retry.setChecked(True)
         widget.gemini_audit_attempts.setCurrentIndex(1)      # 最多 3 张
         state = widget._gpt_pipeline_ui_state()
         self.assertEqual(state["gemini_audit_attempts"], 3)

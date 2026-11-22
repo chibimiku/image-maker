@@ -46,6 +46,7 @@ import json
 import os
 import re
 import sqlite3
+from pathlib import Path
 
 from utils.image_identity import IMAGE_EXTENSIONS, file_sha256
 
@@ -93,7 +94,7 @@ def published_paths(db_path: str | None = None) -> tuple:
         return paths, names
     connection = None
     try:
-        connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        connection = sqlite3.connect(Path(path).absolute().as_uri() + "?mode=ro", uri=True)
         rows = connection.execute("SELECT image_path FROM publish_queue").fetchall()
     except (sqlite3.Error, OSError):
         return paths, names

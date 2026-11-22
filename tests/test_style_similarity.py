@@ -73,8 +73,8 @@ class StyleSimilarityTests(unittest.TestCase):
     def test_extraction_calls_shared_engine_and_keeps_state(self):
         from modules.image_analysis import style_deep_comparison as extraction
         state = self.root / "state.json"
-        state.write_text(json.dumps({"dataset": {"images": [str(self.second)]},
-            "test_images": {"round_1": {"generated_files": {"gemini_direct": [str(self.first)]}}}, "keep": 123}))
+        state.write_text(json.dumps({"dataset": {"images": [str(self.second.resolve())]},
+            "test_images": {"round_1": {"generated_files": {"gemini_direct": [str(self.first.resolve())]}}}, "keep": 123}))
         with self.unavailable(), patch.object(inventory, "preflight", return_value={m: [] for m in similarity.METRICS}), patch.object(similarity, "compare_images", wraps=similarity.compare_images) as engine:
             extracted = extraction.compute(state, "cpu")
             direct = similarity.compare_images(similarity.image_manifest([self.first], [self.second]), "cpu")
@@ -109,8 +109,8 @@ class StyleSimilarityTests(unittest.TestCase):
                     widget.start()
                 state_path = create.call_args.args[0]
                 state = json.loads(state_path.read_text(encoding="utf-8"))
-                self.assertEqual(state["dataset"]["images"], [str(self.second)])
-                self.assertEqual(state["test_images"]["pair"]["generated_files"]["input"], [str(self.first)])
+                self.assertEqual(state["dataset"]["images"], [str(self.second.resolve())])
+                self.assertEqual(state["test_images"]["pair"]["generated_files"]["input"], [str(self.first.resolve())])
                 self.assertFalse(widget.run_button.isEnabled())
                 self.assertTrue(all(not b.isEnabled() for b in widget.choose_buttons))
                 worker.start.assert_called_once()

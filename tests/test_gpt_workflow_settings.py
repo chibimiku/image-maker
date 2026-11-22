@@ -121,7 +121,7 @@ def test_analysis_worker_direct_has_no_pipeline_or_audit(tmp_path, monkeypatch):
     from PyQt6.QtWidgets import QApplication
     from modules.image_analysis.single_analyzer import GptImageGenWorkerThread
     from modules.others import api_backend
-    from utils import analysis_gen
+    from utils import analysis_gen, post_process
     app = QApplication.instance() or QApplication([])
     image = tmp_path / "result.png"
     Image.new("RGB", (16, 16)).save(image)
@@ -131,16 +131,21 @@ def test_analysis_worker_direct_has_no_pipeline_or_audit(tmp_path, monkeypatch):
         return {"saved_files": [str(image)]}
     monkeypatch.setattr(api_backend, "generate_image_aigc2d_gpt", generate)
     monkeypatch.setattr(analysis_gen, "run_gpt_image_pipeline", lambda *a, **k: (_ for _ in ()).throw(AssertionError("pipeline called")))
+    final_dir = tmp_path / "published"
+    monkeypatch.setattr(post_process, "date_output_dir", lambda: str(final_dir))
     worker = GptImageGenWorkerThread({"prompt": "example", "postprocess_enabled": False},
         steps={"repaint": {"enabled": True}}, analysis_result={"task_hash": "12345678"},
         checkpoint_path=str(tmp_path / "checkpoint.json"))
     results = []
     worker.finish_signal.connect(results.append)
     worker.run()
-    assert worker.last_status == "success" and results == [[str(image)]]
+    published = final_dir / "result-final.png"
+    assert worker.last_status == "success" and results == [[str(published)]]
+    assert published.read_bytes() == image.read_bytes()
     assert len(calls) == 1
     checkpoint = json.loads((tmp_path / "checkpoint.json").read_text())
     assert checkpoint["postprocess_enabled"] is False
+    assert checkpoint["stages"]["publish"]["status"] == "success"
     assert all(stage not in checkpoint["stages"] for stage in ("identity", "hands", "final_review"))
 
 

@@ -12,8 +12,14 @@ class FirstReviewTests(unittest.TestCase):
         from modules.image_analysis.single_analyzer import SingleAnalyzerWidget
         budget = SingleAnalyzerWidget._pipeline_timeout_budget
         self.assertEqual(budget(None, 120, {'repaint': {'enabled': True}}), 2160 + 1080)
-        self.assertEqual(budget(None, 120, {'repaint': {'enabled': False}}, {'style_ref_path': 'ref'}), 2400 + 1080)
-        self.assertEqual(budget(None, 120, {'repaint': {'enabled': False}}, {}), 1440)
+        api_config = {"timeout": 600, "max_retries": 1, "upstream_error_retries": 2}
+        first_image_budget = 600 * 4 + 30
+        with patch("modules.others.api_backend.get_api_config", return_value=api_config):
+            steps = {"repaint": {"enabled": False}}
+            self.assertEqual(budget(None, 120, steps, {"style_ref_path": "ref"}),
+                             first_image_budget + 19 * 120 + 1080)
+            self.assertEqual(budget(None, 120, steps, {}),
+                             first_image_budget + 11 * 120)
 
     def test_gpt_retry_omits_reference_but_gemini_restores_technique_reference(self):
         with tempfile.TemporaryDirectory() as directory:

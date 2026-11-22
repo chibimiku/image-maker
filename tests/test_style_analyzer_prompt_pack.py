@@ -414,7 +414,7 @@ def test_gui_restore_and_start_resume_has_isolated_absolute_output(monkeypatch, 
         monkeypatch.setattr(sa, "StyleIterativeWorkerThread", fake_worker)
         widget.start_analysis()
         assert captured["total_rounds"] == 3
-        assert captured["timeout_seconds"] >= 600
+        assert captured["timeout_seconds"] == 120
         assert os.path.isabs(captured["output_dir"])
         assert captured["output_dir"] != str(tmp_path)
         assert "resume-" in captured["output_dir"]

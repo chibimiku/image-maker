@@ -45,7 +45,7 @@ class RejectedPlanTest(unittest.TestCase):
         self._tmp.cleanup()
 
     def _publish_queue(self, rows):
-        path = self.tmp / "publish_queue.db"
+        path = self.tmp / "publish # queue.db"
         conn = sqlite3.connect(str(path))
         conn.execute("CREATE TABLE publish_queue (uuid TEXT, image_path TEXT)")
         for index, image_path in enumerate(rows):

@@ -134,7 +134,7 @@ def load_image_node_config(api_type):
     （测试与多线程里都这样调），不依赖实例上的辅助方法。
     """
     try:
-        return (load_api_config().get("apis") or {}).get(str(api_type or "")) or {}
+        return (load_api_config(CONFIG_IMAGE_FILE).get("apis") or {}).get(str(api_type or "")) or {}
     except Exception:  # noqa: BLE001 - 配置读不出来不该让界面/自动生图崩
         return {}
 
@@ -928,7 +928,7 @@ class AppWindow(QWidget):
         img_key = resolve_api_key({**node, "api_key": manual}, api_type)
         if api_type == "aigc-2d-gpt":
             from modules.others.api_backend import get_api_config
-            resolved = get_api_config(api_type=api_type)
+            resolved = get_api_config(config_path=CONFIG_IMAGE_FILE, api_type=api_type)
             return (resolved.get("base_url", ""), resolved.get("api_key", ""),
                     self.img_model_combo.currentText().strip(), api_type)
         return (

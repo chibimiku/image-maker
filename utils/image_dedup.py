@@ -58,6 +58,7 @@ import argparse
 import json
 import os
 import sqlite3
+from pathlib import Path
 import sys
 
 from utils.image_identity import (
@@ -98,7 +99,7 @@ def publish_index(db_path: str | None = None) -> dict:
         return index
     conn = None
     try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        conn = sqlite3.connect(Path(path).absolute().as_uri() + "?mode=ro", uri=True)
         rows = conn.execute(
             "SELECT image_path, pixiv_status, chichipui_status FROM publish_queue"
         ).fetchall()
