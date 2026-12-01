@@ -733,6 +733,9 @@ GPT_IMAGE2_SIZE_LANDSCAPE = "1536x1024"
 GPT_IMAGE2_SIZE_PORTRAIT = "1024x1536"
 GPT_IMAGE2_SIZES = (GPT_IMAGE2_SIZE_SQUARE, GPT_IMAGE2_SIZE_LANDSCAPE, GPT_IMAGE2_SIZE_PORTRAIT)
 GPT_IMAGE2_QUALITIES = ("auto", "low", "medium", "high", "xhigh", "max")
+GPT_IMAGE26_COMPLEXITIES = ("low", "medium", "high")
+GPT_IMAGE26_MODELS = ("gpt-image-2.6-sunburst", "gpt-image-2.6-flare",
+                      "gpt-image-2.6-sunburst-c", "gpt-image-2.6-flare-c")
 GPT_IMAGE2_OUTPUT_FORMATS = ("png", "jpeg", "webp")
 GPT_IMAGE2_MAX_REFERENCE_IMAGES = 16
 # gpt-image-2 不支持透明背景，也不接受 input_fidelity（编辑场景自动高保真），这些字段不要外传。
@@ -779,6 +782,10 @@ def supports_max_quality(model=None) -> bool:
         GPT_IMAGE2_MAX_QUALITY_MODEL_PREFIXES)
 
 
+def supports_gpt_image_complexity(model=None) -> bool:
+    return str(model or GPT_IMAGE2_MODEL_DEFAULT).strip().lower() in GPT_IMAGE26_MODELS
+
+
 def default_gpt_image_model(api_type=""):
     """Sunburst is the default; the registered autodl channel supports Image 2 only."""
     return "gpt-image-2" if str(api_type).lower() == "autodl" else GPT_IMAGE2_MODEL_DEFAULT
@@ -800,6 +807,8 @@ GPT_IMAGE2_SITE_MODELS = {
         "gpt-image-2.5-flare-c",
         "gpt-image-2.5-sunburst",
         "gpt-image-2.5-sunburst-c",
+        "gpt-image-2.6-sunburst-c",
+        "gpt-image-2.6-flare-c",
         "gpt-image-1.5",
         "gpt-image-1",
         "gpt-image-1-mini",
@@ -946,8 +955,19 @@ def resolve_save_dir(save_sub_dir, today_str: str, fail_today: str = "") -> str:
     return path
 
 
-def normalize_gpt_image2_size(size: str = None, aspect_ratio: str = None) -> str:
-    """把 size / 长宽比收敛到 gpt-image-2 的 3 档尺寸（永远不返回 auto）。"""
+def normalize_gpt_image2_size(size: str = None, aspect_ratio: str = None, *, model=None) -> str:
+    """Preserve explicit 2.6 dimensions and keep legacy sizing for older callers."""
+    if model and supports_gpt_image_complexity(model):
+        from utils.gpt_image_size import (parse_gpt_image_size, validate_gpt_image_size,
+                                          gpt_image_aspect_value, gpt_image_size_for_aspect)
+        dimensions = parse_gpt_image_size(size)
+        if dimensions:
+            return validate_gpt_image_size(*dimensions)
+        if size and ":" in size:
+            ratio = gpt_image_aspect_value(size)
+            if ratio is None:
+                raise ValueError(f"无效的画幅比例: {size}")
+            return gpt_image_size_for_aspect(ratio)
     candidate = str(size or "").strip().lower().replace(" ", "")
     if candidate in GPT_IMAGE2_SIZES:
         return candidate
@@ -981,7 +1001,7 @@ def normalize_gpt_image2_size(size: str = None, aspect_ratio: str = None) -> str
         return GPT_IMAGE2_SIZE_SQUARE
     return _gpt_image2_size_by_ratio(ratio)
 
-def build_gpt_image2_payload(prompt: str, model: str = GPT_IMAGE2_MODEL_DEFAULT, size: str = None, aspect_ratio: str = "1:1", quality: str = None, output_format: str = None, n: int = 1, instructions: str = "", post_instructions: str = "") -> dict:
+def build_gpt_image2_payload(prompt: str, model: str = GPT_IMAGE2_MODEL_DEFAULT, size: str = None, aspect_ratio: str = "1:1", quality: str = None, output_format: str = None, n: int = 1, instructions: str = "", post_instructions: str = "", complexity: str = None) -> dict:
     """
     组装 gpt-image-2 请求体：/v1/images/generations(JSON) 与 /v1/images/edits(multipart) 共用同一份字段。
     只保留上游真正认识的键（model / prompt / n / size / quality / output_format）。
@@ -995,13 +1015,18 @@ def build_gpt_image2_payload(prompt: str, model: str = GPT_IMAGE2_MODEL_DEFAULT,
         "model": str(model or GPT_IMAGE2_MODEL_DEFAULT).strip() or GPT_IMAGE2_MODEL_DEFAULT,
         "prompt": "\n\n".join([part for part in prompt_parts if part]),
         "n": max(1, min(10, n_val)),
-        "size": normalize_gpt_image2_size(size=size, aspect_ratio=aspect_ratio),
+        "size": normalize_gpt_image2_size(size=size, aspect_ratio=aspect_ratio, model=model),
     }
     quality_text = str(quality or "").strip().lower()
     if quality_text in {"xhigh", "max"} and not supports_max_quality(payload["model"]):
         raise ValueError("xhigh/max 画质仅适用于 GPT Image 2.5 / 2.6，请选择 2.5/2.6 模型或使用 high。")
     if quality_text in GPT_IMAGE2_QUALITIES and quality_text != "auto":
         payload["quality"] = quality_text
+    complexity_text = str(complexity or "").strip().lower()
+    if complexity_text not in {"", "auto"} and supports_gpt_image_complexity(payload["model"]):
+        if complexity_text not in GPT_IMAGE26_COMPLEXITIES:
+            raise ValueError("GPT Image 2.6 的 complexity 必须是 low、medium 或 high。")
+        payload["complexity"] = complexity_text
     output_format_text = str(output_format or "").strip().lower()
     if output_format_text in GPT_IMAGE2_OUTPUT_FORMATS:
         payload["output_format"] = output_format_text
@@ -1818,7 +1843,7 @@ def generate_image_openrouter_image(prompt: str, image_paths: list = None, model
         }
     return saved_files
 
-def generate_image_aigc2d_gpt(prompt: str, image_paths: list = None, model: str = None, aspect_ratio: str = "1:1", instructions: str = "", resolution: str = None, api_type: str = None, save_sub_dir: str = None, file_prefix: str = None, return_metadata: bool = False, size: str = None, quality: str = None, output_format: str = None, n: int = None, mode: str = None, cancel_check: callable = None, post_instructions: str = "", log_callback: callable = None, config_path: str = None) -> list:
+def generate_image_aigc2d_gpt(prompt: str, image_paths: list = None, model: str = None, aspect_ratio: str = "1:1", instructions: str = "", resolution: str = None, api_type: str = None, save_sub_dir: str = None, file_prefix: str = None, return_metadata: bool = False, size: str = None, quality: str = None, output_format: str = None, n: int = None, mode: str = None, cancel_check: callable = None, post_instructions: str = "", log_callback: callable = None, config_path: str = None, complexity: str = None) -> list:
     """
     aigc2d 的 gpt-image-2 专用通道（与 Gemini 的 /v1beta/models 通道完全分离）：
     - 纯文生图：POST {base}/v1/images/generations，JSON 请求
@@ -1866,7 +1891,7 @@ def generate_image_aigc2d_gpt(prompt: str, image_paths: list = None, model: str 
     # 尺寸优先级：显式 size 参数 > 配置 size 字段 > 按长宽比收敛；最终一定是 3 档之一
     request_size = normalize_gpt_image2_size(
         size=size or config.get("size"),
-        aspect_ratio=aspect_ratio,
+        aspect_ratio=aspect_ratio, model=model or config.get("model") or GPT_IMAGE2_MODEL_DEFAULT,
     )
     request_quality = str(quality or default_gpt_image_quality(
         model or config.get("model") or GPT_IMAGE2_MODEL_DEFAULT, config.get("quality"))).strip().lower()
@@ -1883,6 +1908,7 @@ def generate_image_aigc2d_gpt(prompt: str, image_paths: list = None, model: str 
         n=request_n,
         instructions=instructions,
         post_instructions=post_instructions,
+        complexity=config.get("complexity") if complexity is None else complexity,
     )
 
     headers = {

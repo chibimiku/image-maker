@@ -16,7 +16,9 @@ erotic body emphasis or unseen anatomy. Preserve coverage, lining and actual cro
    (a) subject count and visible identity anchors: explicitly retain stated hair colour, hair length,
    hairstyle and eye colour, including eyes visible through clear glasses; never reduce a known
    eye colour to a vague phrase such as "dark gaze". Do not invent a colour if it was not established;
-   (b) pose and gesture; (c) outfit and accessories;
+   (b) pose and gesture, including the two or three visible connections that best explain the focal action or silhouette.
+   Name the forms and their contact or occlusion order when established in the description. Omit unknown connections.
+   For a distant subject retain the silhouette and its relation to the scene; (c) outfit and accessories;
    (d) held objects and the key props; (e) background/setting layout; (f) camera angle, framing and
    subject placement; (g) light direction and time of day; (h) palette/temperature, briefly.
 5. Write it as compact comma-separated clauses / short phrases, not long sentences. One paragraph is fine.

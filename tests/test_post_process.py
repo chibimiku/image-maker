@@ -35,6 +35,30 @@ def test_region_presets_and_parse():
         pp.resolve_region_box("nope", 100, 100)
 
 
+def test_lines_only_resumes_with_whole_source_and_keeps_whole_candidate(tmp_path, monkeypatch):
+    source, candidate, obsolete = [str(tmp_path / (s + ".png")) for s in ("source", "new", "old")]
+    for path, value in ((source, 10), (candidate, 125), (obsolete, 200)):
+        pp.imwrite(path, np.full((240, 160, 3), value, np.uint8))
+    work = str(tmp_path / "steps")
+    pp.save_manifest(work, {"items": [{"source": source, "steps": [
+        {"key": "local", "status": "succeeded", "out": obsolete},
+        {"key": "repaint", "status": "succeeded", "out": obsolete}]}]})
+    requests = []
+    def edit(request, **kwargs):
+        requests.append(request)
+        return [candidate]
+    monkeypatch.setattr(pp, "dispatch_repaint_request", edit)
+    steps = {"repaint": {"enabled": True, "scope": "lines_only", "content_guard": True,
+                         "refine": True}, "local": {"enabled": True}}
+    for _ in range(2):
+        assert pp.run_pipeline([source], steps, work_dir=work, final_dir=str(tmp_path)) == [candidate]
+    request, = requests
+    assert request["call_kwargs"]["source_paths"] == [source]
+    assert request["extra_reference_paths"] == []
+    assert "complete edited image" in request["prompt"]
+    assert not request["call_kwargs"].get("refine")
+
+
 def test_subject_regions_cover_whole_figure(tmp_path):
     """整个人物 / 人物不含面部：自动框应覆盖大部分高度，且比上半身更大。"""
     img = _make_image(tmp_path / "sub.png", size=(420, 640))

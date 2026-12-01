@@ -1309,9 +1309,10 @@ REPAINT_SCOPE_CLAUSES = {
         "other jewellery. Make each of them read as a continuous, countable, physically anchored structure. "
         "Leave the face, the hair mass, the dress silhouette, the pose and the background otherwise untouched.",
     "lines_only":
-        "\n\nEDIT SCOPE (this pass): repair line structure only. Connect contours that are clearly broken and merge stray "
-        "fragments so the main curves read as continuous strokes. Do not change colours, shading, materials, shapes, "
-        "positions, framing or the amount of detail anywhere in the image.",
+        "\n\nEDIT SCOPE (this pass): return the complete edited image in its original framing. Repair only clearly "
+        "interrupted visible contours around the focal forms. Follow each form up to real occlusions; preserve "
+        "intentional soft or lost edges, line weight, taper and texture. Preserve pose, silhouette, contact points, "
+        "colours, shading and the rest of the scene.",
 }
 REPAINT_SCOPE_LABELS = {
     "full": "整图重绘（不额外限制，身份锁仍然生效）",
@@ -1395,11 +1396,14 @@ def assemble_repaint_request(current, cfg, *, firmware=None, style_ref_path=None
     from utils.gpt_image_optimize import load_config, resolve_repaint_call
     cfg = dict(cfg or {})
     logs = []
+    lines_only = cfg.get("scope") == "lines_only"
+    if lines_only:
+        cfg["refine"] = False
     if cfg.get("content_guard"):
         from utils.repaint_content_guard import source_repaint_prompt
-        firmware = source_repaint_prompt()
+        firmware = "Edit the supplied full image." if lines_only else source_repaint_prompt()
         cfg.update(reference_mode="none", dual_reference=False, text_without_image=False,
-                   clauses_without_image=False, scope="")
+                   clauses_without_image=False, scope="lines_only" if lines_only else "")
         style_clauses = []
         logs.append("[工序] 源图保真重绘：仅源图，360秒，无自动重试；内容不合格回退输入原图。")
     ref_mode = str(cfg.get("reference_mode") or "").strip().lower()
@@ -1565,10 +1569,22 @@ def run_pipeline(paths, steps, firmware=None, out_suffix="-pp", log_callback=Non
         if item is None:
             item = {"source": path, "steps": [], "final": ""}
             items.append(item)
-        done = {s.get("key"): s for s in (item.get("steps") or []) if s.get("status") == "succeeded"}
+        done = {}
+        for index, record in enumerate(item.get("steps") or []):
+            if record.get("status") != "succeeded":
+                continue
+            if record.get("key") == "local":
+                # Later outputs in this legacy chain may include a pasted patch.
+                del item["steps"][index:]
+                break
+            if (record.get("key") == "repaint" and (steps.get("repaint") or {}).get("scope") == "lines_only"
+                    and record.get("scope") != "lines_only"):
+                del item["steps"][index:]
+                break
+            done[record.get("key")] = record
         base_stem = os.path.splitext(os.path.basename(path))[0]     # 原始来源名：最终产物用它
         current = path
-        for key in ("repaint", "structure", "contrast", "wardrobe", "tone", "ink"):
+        for key in enabled_order:
             cfg = steps.get(key) or {}
             if not cfg.get("enabled"):
                 continue
@@ -1686,59 +1702,11 @@ def run_pipeline(paths, steps, firmware=None, out_suffix="-pp", log_callback=Non
                         detail_dampen=float(cfg.get("detail_dampen", 0.7)),
                         line_rgb=cfg.get("line_rgb"))
                     log(f"[工序] 结构线叠加 覆盖率 {info['coverage']:.4f}")
-                else:
-                    # ── [已停用 2026-10-07] 局部重绘 + 羽化贴回（key == "local"）────────────────
-                    # 用户明确要求停用：废品率奇高（裁块里被重新构图 → 贴回原坐标即错位/鬼影）。
-                    # 已从 enabled_order 与上面的调度循环里摘掉，所以这个分支**永远不会执行**；
-                    # 代码留着是为了让手动实验工具 `tools/local_repaint_composite.py` 继续可用。
-                    # 要恢复成流水线工序：把 "local" 加回 enabled_order 与循环列表。
-                    # 修细节请改用整图的「衣装重绘」或「重绘范围」。
-                    regions = [str(r) for r in (cfg.get("regions") or [cfg.get("region") or "hair"])
-                               if str(r).strip()]
-                    if not regions:
-                        regions = ["hair"]
-                    # 名字要如实反映"这一版贴回了哪些区域"：以前只取 regions[0]，于是含 4 个区域
-                    # 结果的中间文件叫 -local-subject_no_face.png（最后一块还会把它覆盖掉），
-                    # 最终产物名也只写第一个区域，光看文件名分不清实际跑了哪几个区域。
-                    region_tag = "local-" + (",".join(regions) if len(regions) > 1 else regions[0])
-                    is_final = key == last_key
-                    target_dir = final_dir if is_final else work_dir
-                    os.makedirs(target_dir, exist_ok=True)
-                    if is_final:
-                        out = final_output_path(target_dir, base_stem, run_id, steps, raw_final_dir)
-                    else:
-                        out = os.path.join(target_dir, stem + f"-{region_tag}.png")
-                    # 多区域：按顺序逐块重绘贴回（例如先整身、再单独修靴子绑带）
-                    local_out = out
-                    for _idx, _region in enumerate(regions):
-                        _tmp_out = local_out if _idx == len(regions) - 1 else os.path.join(
-                            work_dir, f"{os.path.splitext(os.path.basename(current))[0]}-local-{_region}.png")
-                        _region_key = str(_region)
-                        # 默认所有局部区域都限制在主体遮罩内贴回（否则 waist/thigh/shoes 这类带宽区域
-                        # 会把背景一起重画，产生矩形拼接带）；只有整张图区域例外，或用配置显式覆盖。
-                        if cfg.get("restrict_to_subject") is False:
-                            _restrict = False
-                        elif cfg.get("restrict_to_subject") is True:
-                            _restrict = True
-                        else:
-                            _restrict = _region_key != "full"
-                        _res = str(cfg.get("resolution") or "2K")
-                        if _res.upper() == "2K" and cfg.get("detail_boost", True):
-                            _res = DETAIL_REGION_RESOLUTION.get(_region_key, _res)
-                        local_repaint_composite(
-                            current, _tmp_out, region=_region_key, firmware=firmware,
-                            resolution=_res,
-                            restrict_to_subject=_restrict,
-                            qa_callback=lambda info, r=_region_key: log(
-                                f"[QA] 区域 {r}：改动像素占比 {info['changed_ratio']:.3f}"
-                                f"（补边 {info['padded']}）"),
-                            scratch_dir=work_dir,
-                            scale=float(cfg.get("scale") or 0) or None,
-                            feather=int(cfg.get("feather", DEFAULT_FEATHER)),
-                            log_callback=log)
-                    # ── [已停用] 分支结束 ─────────────────────────────────────────────────────
                 item["steps"] = [s for s in (item.get("steps") or []) if s.get("key") != key]
-                item["steps"].append({"key": key, "status": "succeeded", "out": out})
+                record = {"key": key, "status": "succeeded", "out": out}
+                if key == "repaint":
+                    record["scope"] = cfg.get("scope", "")
+                item["steps"].append(record)
                 item["final"] = out
                 current = out
                 save_manifest(work_dir, manifest)

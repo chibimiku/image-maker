@@ -23,6 +23,21 @@ def image(tmp_path, name):
     return target
 
 
+def test_old_local_checkpoint_restarts_from_complete_first_frame(tmp_path):
+    path = str(tmp_path / "resume.json")
+    checkpoint = GenerationCheckpoint(path, {"steps": {"local": {"enabled": True}}})
+    first = image(tmp_path, "first.png")
+    patch = image(tmp_path, "legacy.png")
+    for stage, output in (("first", first), ("pipeline", patch), ("publish", patch)):
+        checkpoint.begin(stage, [first])
+        checkpoint.complete(stage, [output])
+    recovered = GenerationCheckpoint(path)
+    assert recovered.data["snapshot"]["steps"]["local"]["enabled"] is False
+    assert list(recovered.data["stages"]) == ["first"]
+    assert recovered.begin("first", []) == (False, [first])
+    assert recovered.begin("pipeline", [first]) == (True, [first])
+
+
 def test_worker_resumes_repaint_without_second_gpt(app, monkeypatch, tmp_path):
     import modules.others.api_backend as backend
     import utils.analysis_gen as pipeline

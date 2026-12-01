@@ -54,6 +54,7 @@ from modules.others.api_backend import (  # noqa: E402  (需要在 sys.path 之�
     GPT_IMAGE2_SITE_MODELS,
     GPT_IMAGE2_SITE_SAVE_SUB_DIRS,
     GPT_IMAGE2_SITE_SIZES,
+    GPT_IMAGE26_COMPLEXITIES,
     build_gpt_image2_payload,
     generate_image_aigc2d_gpt,
     generate_image_openai_image,
@@ -64,6 +65,7 @@ from modules.others.api_backend import (  # noqa: E402  (需要在 sys.path 之�
     normalize_gpt_image2_size,
     resolve_images_endpoint,
     resolve_models_endpoint,
+    supports_gpt_image_complexity,
 )
 from utils.gpt_image_optimize import (  # noqa: E402
     ASPECT_RATIO_AUTO,
@@ -72,6 +74,7 @@ from utils.gpt_image_optimize import (  # noqa: E402
     resolve_aspect_ratio,
 )
 from utils.style_gpt import (  # noqa: E402
+    gpt_generation_style_blocks,
     is_gpt_image_api_type,
     resolve_style_prompt,
     style_prompt_gpt,
@@ -83,7 +86,7 @@ DEFAULT_CONFIG = os.path.join(BASE_DIR, "conf", "config.json")
 STYLES_FILE = os.path.join(BASE_DIR, "conf", "config-styles.json")
 SITE_CHOICES = (GPT_IMAGE2_SITE_AIGC2D, GPT_IMAGE2_SITE_AUTODL)
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
-SIZE_LINE_RE = re.compile(r"^(auto|\d+x\d+)\s*$", re.IGNORECASE)
+SIZE_LINE_RE = re.compile(r"^(auto|\d+\s*[x×:]\s*\d+)\s*$", re.IGNORECASE)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -92,7 +95,9 @@ def build_parser() -> argparse.ArgumentParser:
         description="gpt-image-2 生图/编辑 CLI（站点: new.aigc2d / autodl）",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--site", choices=SITE_CHOICES, default=GPT_IMAGE2_SITE_AIGC2D,
+    parser.add_argument("--app-settings", action="store_true",
+                        help="沿用 GPT 生图页保存的站点、模型、画风、尺寸、画质和格式；显式参数优先")
+    parser.add_argument("--site", choices=SITE_CHOICES,
                         help="站点，默认 new.aigc2d（apis.aigc-2d-gpt）")
     parser.add_argument("--mode", choices=("generate", "edit"), default="generate",
                         help="generate=生图（挂了 --image 会自动走 edits 垫图）; edit=编辑（必须有 --image）")
@@ -107,8 +112,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--plan-audit", help="实验计划中的单个文本审计编号")
     parser.add_argument("--prompt-file", help="提示词文件：每行一条，`#` 注释，可用 `WxH|提示词` 覆盖单张尺寸")
     parser.add_argument("--image", action="append", default=[], help=f"参考图/原图，可重复，最多 {GPT_IMAGE2_MAX_REFERENCE_IMAGES} 张")
-    parser.add_argument("--style", help="画风名（conf/config-styles.json 的键）：自动用该画风给 gpt-image 通道准备的短版说明（prompt_gpt），"
-                                        "并把画风的参考图自动挂上；仍可与 --prompt 叠加主体描述")
+    parser.add_argument("--style", help="画风名（conf/config-styles.json 的键）：自动附加画风说明及参考图，"
+                                        "生图模式还会加入渲染条款及已启用的装饰母题。--prompt 用于描述要画的内容")
     parser.add_argument("--styles-file", default=STYLES_FILE, help="画风预设文件，默认 conf/config-styles.json")
     parser.add_argument("--list-styles", action="store_true", help="列出画风预设（含是否有 prompt_gpt / 参考图）后退出")
     from utils.wardrobe import wardrobe_presets, POLICIES
@@ -117,8 +122,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--wardrobe-policy", default="replace", choices=list(dict(POLICIES)),
                         help="replace 完整转化（默认） / reinterpret 改款 / fill_missing 只补全")
     parser.add_argument("--list-wardrobes", action="store_true", help="离线列出衣装预设后退出")
-    parser.add_argument("--size", help="尺寸；aigc2d 仅 3 档(1024x1024/1536x1024/1024x1536)，autodl 另含 auto/1792x1024")
+    parser.add_argument("--size", help="aigc2d GPT Image 2 系列可传 16:9 等比例（约 207 万像素），或 2304x1536 等具体尺寸")
     parser.add_argument("--quality", choices=GPT_IMAGE2_QUALITIES, help="画质，默认取配置；2.5 默认 max，其它模型 high")
+    parser.add_argument("--complexity", choices=("auto", *GPT_IMAGE26_COMPLEXITIES),
+                        help="AIGC2D GPT Image 2.6 规划深度。省略时沿用界面设置，auto 使用服务端默认")
     parser.add_argument("--output-format", choices=GPT_IMAGE2_OUTPUT_FORMATS, help="输出格式，默认取配置或 png")
     parser.add_argument("--n", type=int, help="张数，仅 new.aigc2d 站点有效（autodl 一次一张）")
     parser.add_argument("--model", help="模型名，默认取配置")
@@ -176,13 +183,10 @@ def _collect_prompts(args) -> list:
     return items
 
 
-def _resolve_size(args, site: str, size_override: str = None) -> str:
+def _resolve_size(args, site: str, size_override: str = None, *, model: str = None) -> str:
     raw = size_override or args.size or ""
     if site == GPT_IMAGE2_SITE_AIGC2D:
-        resolved = normalize_gpt_image2_size(size=raw) if raw else GPT_IMAGE2_SITE_DEFAULT_SIZES[site]
-        if raw and str(raw).strip().lower() not in (resolved, *GPT_IMAGE2_SITE_SIZES[site]):
-            _emit(f"[提示] aigc2d 只支持 3 档尺寸，'{raw}' 已收敛为 {resolved}")
-        return resolved
+        return normalize_gpt_image2_size(size=raw or GPT_IMAGE2_SITE_DEFAULT_SIZES[site], model=model)
     allowed = GPT_IMAGE2_SITE_SIZES[site]
     if not raw:
         return GPT_IMAGE2_SITE_DEFAULT_SIZES[site]
@@ -272,7 +276,8 @@ def _describe_request(args, site: str, api_type: str, prompt: str, size: str, qu
     if site == GPT_IMAGE2_SITE_AIGC2D:
         info["n"] = args.n or 1
         info["payload"] = build_gpt_image2_payload(
-            prompt=prompt, model=model, size=size, quality=quality, output_format=output_format, n=args.n or 1
+            prompt=prompt, model=model, size=size, quality=quality, output_format=output_format,
+            n=args.n or 1, complexity=cfg.get("complexity") if args.complexity is None else args.complexity,
         )
     else:
         info["n"] = 1
@@ -308,29 +313,65 @@ def cmd_list_styles(args) -> int:
     return EXIT_OK
 
 
-def _apply_style(args, subject: str) -> str:
-    """把 --style 的 gpt 版画风说明与主体拼成单条 prompt（与 GUI 共用角色分工逻辑）。"""
-    if not args.style:
-        return subject
+def apply_saved_image_settings(args):
+    """Load only image authoring preferences; mode and paid batch size follow this request."""
+    with open(args.config, encoding="utf-8") as stream:
+        node = json.load(stream).get("gpt_image2") or {}
+    site = args.site or node.get("site")
+    args.site = site if site in SITE_CHOICES else GPT_IMAGE2_SITE_AIGC2D
+    saved = (node.get("sites") or {}).get(args.site) or {}
+    legacy = node if args.site == GPT_IMAGE2_SITE_AIGC2D else {}
+    for key in ("model", "size", "quality", "output_format"):
+        if getattr(args, key) is None:
+            setattr(args, key, saved.get(key, legacy.get(key)))
+    if args.size == "auto-follow-input":
+        from modules.others.api_backend import pick_gpt_image2_size_for_images
+        args.size = pick_gpt_image2_size_for_images(args.image)
+    if args.style is None and args.mode == "generate":
+        args.style = node.get("style")
+    if args.style == "默认(无附加)":
+        args.style = ""
+
+
+def _apply_style(args, prompts, styles):
+    """每批只附加一次画风图，所有提示词使用相同的附件角色和渲染条款。"""
     from utils.styles import compose_style_prompt, ordered_reference_images
-    styles = load_styles(args.styles_file)
-    if args.style not in styles:
-        _emit(f"[警告] --style {args.style} 不在画风文件里，按普通提示词处理")
-        return subject
-    style_text = resolve_style_prompt(styles, args.style, api_type=GPT_IMAGE2_SITE_API_TYPES[args.site])
-    ref = style_ref_image_for_api(styles, args.style, GPT_IMAGE2_SITE_API_TYPES[args.site])
+    name = args.style or ""
+    if name and name not in styles:
+        raise ValueError(f"找不到画风 {name}，请用 --list-styles 核对预设名")
+    if not name and args.mode == "edit":
+        return prompts
+    api_type = GPT_IMAGE2_SITE_API_TYPES[args.site]
+    style_text = resolve_style_prompt(styles, name, api_type=api_type) if name else ""
+    ref = style_ref_image_for_api(styles, name, api_type) if name else ""
     content_images = [p for p in (args.image or []) if p]
     has_ref = bool(ref and os.path.isfile(ref))
     if has_ref:
+        content_limit = GPT_IMAGE2_MAX_REFERENCE_IMAGES - 1
+        if len(content_images) > content_limit:
+            _emit(f"[提示] 已为画风图保留一位，只发送前 {content_limit} 张内容图")
+            content_images = content_images[:content_limit]
         args.image = ordered_reference_images(content_images, ref, style_ref_attached=True)
-        _emit(f"[画风] {args.style}: 已挂参考图 {ref}（放在内容图之后，最后一张）")
-    if not style_text:
-        _emit(f"[警告] 画风 {args.style} 没有可用说明文本")
-        return subject
-    label = "prompt_gpt" if style_prompt_gpt(styles, args.style) else "prompt/prompt_compressed"
-    _emit(f"[画风] {args.style}: 使用 {label}（{len(style_text)} 字符）+ 主体 {len(subject)} 字符")
-    return compose_style_prompt(style_text, subject, style_ref_attached=has_ref,
-                               content_image_count=len(content_images))
+        _emit(f"[画风] {name}: 已挂参考图 {ref}（放在内容图之后，最后一张）")
+    if style_text:
+        label = "prompt_gpt" if style_prompt_gpt(styles, name) else "prompt/prompt_compressed"
+        _emit(f"[画风] {name}: 使用 {label}（{len(style_text)} 字符）")
+    elif name:
+        _emit(f"[警告] 画风 {name} 没有可用说明文本")
+    rendering = ""
+    if args.mode == "generate":
+        style_text, rendering = gpt_generation_style_blocks(styles, name, style_text)
+    from utils.style_reference import append_gpt_style_details
+    base_images = list(args.image or [])
+    assembled = []
+    for subject, size_override in prompts:
+        prompt = compose_style_prompt(style_text, subject, style_ref_attached=has_ref,
+                                      content_image_count=len(content_images))
+        prompt = "\n\n".join(filter(None, (prompt, rendering)))
+        prompt, args.image = append_gpt_style_details(
+            prompt, base_images, styles.get(name), ref if has_ref else "", len(content_images))
+        assembled.append((prompt, size_override))
+    return assembled
 
 
 def _run_one(args, site: str, api_type: str, prompt: str, size: str) -> list:
@@ -348,6 +389,7 @@ def _run_one(args, site: str, api_type: str, prompt: str, size: str) -> list:
                 model=args.model or None,
                 size=size,
                 quality=quality or None,
+                complexity=args.complexity,
                 output_format=output_format or None,
                 n=args.n,
                 mode=args.mode,
@@ -531,6 +573,13 @@ def main(argv=None) -> int:
     if not os.path.isfile(args.config):
         _emit(f"[错误] 找不到配置文件: {args.config}")
         return EXIT_USAGE
+    if args.app_settings:
+        try:
+            apply_saved_image_settings(args)
+        except (OSError, ValueError) as exc:
+            _emit(f"[错误] 无法读取 GPT 生图配置: {exc}")
+            return EXIT_USAGE
+    args.site = args.site or GPT_IMAGE2_SITE_AIGC2D
     if args.list_sites:
         return cmd_list_sites(args.config)
     if args.list_models:
@@ -543,6 +592,10 @@ def main(argv=None) -> int:
     site = args.site
     api_type = GPT_IMAGE2_SITE_API_TYPES[site]
 
+    if args.mode == "edit" and not args.image:
+        _emit("[错误] --mode edit 至少需要 1 张 --image，第一张须为完整底图")
+        return EXIT_USAGE
+
     try:
         prompts = _collect_prompts(args)
     except ValueError as exc:
@@ -553,10 +606,11 @@ def main(argv=None) -> int:
     if not prompts:
         _emit("[错误] 需要 --prompt / --prompt-file / --style 提供提示词")
         return EXIT_USAGE
-    # --style：把画风短版说明与主体拼成单条，并自动挂上画风参考图
     try:
-        validate_wardrobe_style(load_styles(args.styles_file), args.style, wardrobe)
-        prompts = [(apply_wardrobe(_apply_style(args, text), wardrobe), size_override) for text, size_override in prompts]
+        styles = load_styles(args.styles_file) if args.style else {}
+        validate_wardrobe_style(styles, args.style, wardrobe)
+        prompts = [(apply_wardrobe(text, wardrobe), size_override)
+                   for text, size_override in _apply_style(args, prompts, styles)]
     except ValueError as exc:
         _emit(f"[错误] {exc}")
         return EXIT_USAGE
@@ -570,9 +624,6 @@ def main(argv=None) -> int:
         _emit(f"[提示] 参考图 {len(images)} 张，超过上限 {GPT_IMAGE2_MAX_REFERENCE_IMAGES} 张，只发送前 {GPT_IMAGE2_MAX_REFERENCE_IMAGES} 张")
         images = images[:GPT_IMAGE2_MAX_REFERENCE_IMAGES]
         args.image = images
-    if args.mode == "edit" and not images:
-        _emit("[错误] --mode edit 至少需要 1 张 --image")
-        return EXIT_USAGE
     if args.n and site != GPT_IMAGE2_SITE_AIGC2D:
         _emit("[提示] autodl 站点一次只出一张，--n 已忽略")
         args.n = None
@@ -582,13 +633,22 @@ def main(argv=None) -> int:
         _emit(f"[错误] apis.{api_type} 缺少 api_key（配置文件: {args.config}）")
         return EXIT_USAGE
 
-    quality = args.quality or default_gpt_image_quality(args.model or cfg.get("model") or default_gpt_image_model(api_type), cfg.get("quality"))
+    model = args.model or cfg.get("model") or default_gpt_image_model(api_type)
+    if args.complexity is not None and (site != GPT_IMAGE2_SITE_AIGC2D or not supports_gpt_image_complexity(model)):
+        _emit("[错误] --complexity 适用于 AIGC2D 的 GPT Image 2.6 Sunburst / Flare 模型")
+        return EXIT_USAGE
+    quality = args.quality or default_gpt_image_quality(model, cfg.get("quality"))
     output_format = args.output_format or str(cfg.get("output_format") or "")
+
+    try:
+        prompt_sizes = [(prompt, _resolve_size(args, site, override, model=model)) for prompt, override in prompts]
+    except ValueError as exc:
+        _emit(f"[错误] {exc}")
+        return EXIT_USAGE
 
     results = []
     failures = 0
-    for index, (prompt, size_override) in enumerate(prompts, start=1):
-        size = _resolve_size(args, site, size_override)
+    for index, (prompt, size) in enumerate(prompt_sizes, start=1):
         label = f"[{index}/{len(prompts)}]"
         if args.dry_run:
             info = _describe_request(args, site, api_type, prompt, size, quality, output_format)

@@ -13,7 +13,7 @@ erotic body emphasis or unseen anatomy. Preserve coverage, lining and actual cro
 4. Keep only these, as compact comma-separated phrases, in this priority order:
    (a) subject count and visible identity, including explicit stated hair and eye colours; preserve
    known eye colour even behind clear glasses, never replace it with vague "dark gaze";
-   (b) pose/gesture in a few words; (c) the outfit's key items
+   (b) pose/gesture and the most important visible contact or overlap, if described; (c) the outfit's key items
    and their colours; (d) one or two identifying props; (e) the setting in a few words; (f) camera/framing;
    (g) light/time of day and palette temperature in a few words.
    Drop: adjectives, atmosphere words, material micro-detail, decorative object lists, geography of the room.

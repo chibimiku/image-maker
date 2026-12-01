@@ -160,8 +160,9 @@ def test_missing_prompt_is_usage_error(cli, config_path, capsys):
     assert "需要 --prompt" in capsys.readouterr().out
 
 
-def test_edit_mode_requires_image(cli, config_path, capsys):
-    code = cli.main(["--config", config_path, "--mode", "edit", "--prompt", "改一下"])
+@pytest.mark.parametrize("style_args", [[], ["--style", "tinkle-style"]])
+def test_edit_mode_requires_image(cli, config_path, capsys, style_args):
+    code = cli.main(["--config", config_path, "--mode", "edit", "--prompt", "改一下", *style_args])
     assert code == cli.EXIT_USAGE
     assert "至少需要 1 张" in capsys.readouterr().out
 
@@ -295,3 +296,28 @@ def test_dry_run_sunburst_max_keeps_quality_and_routes_by_style_image(cli, confi
     assert code == cli.EXIT_OK
     out = capsys.readouterr().out
     assert "/images/edits" in out and '"quality": "max"' in out
+
+
+def test_app_settings_style_routing_and_batch_reference_order(cli, config_path, tmp_path):
+    import hashlib
+    from PIL import Image
+
+    ref = tmp_path / "style.png"
+    Image.new("RGB", (200, 200), "teal").save(ref)
+    spec = {"role": "hair", "box": [0, 0, 0.5, 0.5],
+            "source_sha256": hashlib.sha256(ref.read_bytes()).hexdigest()}
+    styles = {"ink": {"prompt_gpt": "Edges: wash", "ref_image": str(ref),
+                      "reference_details_enabled": True, "reference_detail_crops": [spec]}}
+    config = json.loads(Path(config_path).read_text(encoding="utf8"))
+    config["gpt_image2"] = {"site": "new.aigc2d", "style": "ink", "sites": {"new.aigc2d": {
+        "model": "gpt-image-2.6-sunburst-c", "size": "1024x1536", "quality": "high", "n": 5}}}
+    Path(config_path).write_text(json.dumps(config), encoding="utf8")
+    args = cli.build_parser().parse_args(["--config", str(config_path), "--app-settings",
+                                         "--image", "content.png", "--quality", "medium"])
+    cli.apply_saved_image_settings(args)
+    assert (args.site, args.model, args.size, args.quality, args.n) == (
+        "new.aigc2d", "gpt-image-2.6-sunburst-c", "1024x1536", "medium", None)
+    batch = cli._apply_style(args, [("river", None), ("street", None)], styles)
+    assert len(args.image) == 3 and args.image[0] == "content.png" and args.image[-1] == str(ref)
+    for prompt, _ in batch:
+        assert "Image 2: hair" in prompt and "Image 3: full style reference" in prompt

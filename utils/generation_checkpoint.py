@@ -21,6 +21,13 @@ class GenerationCheckpoint:
         if os.path.isfile(self.path):
             with open(self.path, encoding="utf-8") as stream:
                 self.data = json.load(stream)
+            steps = (self.data.get("snapshot") or {}).get("steps") or {}
+            local = steps.get("local") or {}
+            if local.get("enabled"):
+                local["enabled"] = False
+                self.data["last_outputs"] = list(
+                    (self.data["stages"].get("first") or {}).get("outputs") or [])
+                self.reset_from("pipeline")
         self.save()
 
     def save(self):

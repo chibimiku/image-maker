@@ -23,7 +23,7 @@ import os
 import re
 
 from utils.prompt_loader import read_prompt_file
-from utils.styles import normalize_style_entry
+from utils.styles import normalize_style_entry, style_motif_prompt
 
 SYSTEM_PROMPT_FILE = "style-gpt-convert-system.md"
 USER_TEMPLATE_FILE = "style-gpt-convert-user.md"
@@ -161,6 +161,31 @@ def resolve_style_clauses(entry) -> tuple:
         return [], "none"
     derived = derive_style_clauses(body)
     return (derived, "derived") if derived else ([], "none")
+
+
+def first_pass_rendering_clauses(entry, *, custom_palette_text=None):
+    if isinstance(entry, dict) and isinstance(entry.get("generation_rendering_clauses"), list):
+        return [str(c).strip() for c in entry["generation_rendering_clauses"] if str(c).strip()]
+    clauses, source = resolve_style_clauses(entry)
+    if custom_palette_text is not None and source == "derived":
+        return derive_style_clauses(custom_palette_text)
+    return clauses
+
+
+def gpt_generation_style_blocks(styles, name, style_text, *, custom_palette=False):
+    """为 CLI 和 GPT 生图页返回画风前缀与渲染后缀，兼容无画风和旧预设。"""
+    entry = (styles or {}).get(name)
+    style_text = str(style_text or "").strip()
+    motif = style_motif_prompt(styles, name)
+    if motif and motif not in style_text:
+        style_text = "\n\n".join(filter(None, (style_text, motif)))
+
+    clauses = first_pass_rendering_clauses(entry, custom_palette_text=style_text if custom_palette else None)
+    if isinstance(entry, dict):
+        clauses = clauses + (entry.get("generation_clauses") or []) + (entry.get("proportion_clauses") or [])
+    clauses = [str(clause).strip() for clause in clauses if str(clause).strip()]
+    linework = read_prompt_file("gpt-generation-linework.md").strip()
+    return style_text, "RENDERING LANGUAGE:\n- " + "\n- ".join([*clauses, linework])
 
 
 def resolve_neutral_repaint_clauses(entry) -> tuple:

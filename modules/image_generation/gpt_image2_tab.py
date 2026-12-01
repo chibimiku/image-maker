@@ -1947,6 +1947,7 @@ class GptImage2Widget(QWidget):
 
         # 画风：gpt-image 通道用 prompt_gpt 短版；画风参考图追加到内容图**之后**（最后一张）
         from utils.styles import compose_style_prompt, ordered_reference_images
+        style_name = self.current_style_name()
         style_text, style_ref = self.current_style_block()
         content_images = list(self.image_paths)
         if len(content_images) + bool(style_ref) > GPT_IMAGE2_MAX_REFERENCE_IMAGES:
@@ -1963,13 +1964,20 @@ class GptImage2Widget(QWidget):
             post_enabled=self.repaint_enabled() or active_post,
             content_prompt=raw_prompt)
         style_text = theme_style(style_text, color)
+        rendering = ""
+        if mode_text == MODE_GENERATE and style_name:
+            from utils.style_gpt import gpt_generation_style_blocks
+            style_text, rendering = gpt_generation_style_blocks(
+                self._styles_data, style_name, style_text, custom_palette=bool(color.get("profile")))
         prompt = compose_style_prompt(style_text, raw_prompt,
                                       style_ref_attached=bool(style_ref),
                                       content_image_count=len(content_images))
+        if rendering:
+            prompt += "\n\n" + rendering
         from utils.wardrobe import apply_wardrobe, validate_wardrobe_style
         wardrobe = self.wardrobe_selector.snapshot()
         self._prepared_wardrobe = wardrobe
-        validate_wardrobe_style(self._styles_data, self.current_style_name(), wardrobe)
+        validate_wardrobe_style(self._styles_data, style_name, wardrobe)
         prompt = apply_wardrobe(prompt, wardrobe)
         # 配色只追加一次，且落点校验依据原正文，不把衣装注入视为已有授权物体。
         if color:
@@ -1978,13 +1986,13 @@ class GptImage2Widget(QWidget):
         image_paths = ordered_reference_images(content_images, style_ref, style_ref_attached=bool(style_ref))
         from utils.style_reference import append_gpt_style_details
         prompt, image_paths = append_gpt_style_details(
-            prompt, image_paths, self._styles_data.get(self.current_style_name()),
+            prompt, image_paths, self._styles_data.get(style_name),
             style_ref, len(content_images))
         # 按最终附件（含自动追加的画风图）选接口，避免 generate 强制把图片发到
         # generations 的非标准 image 字段，再因上游不支持而回退重发。
         mode = "edit" if mode_text == MODE_EDIT or image_paths else "generate"
         if style_text:
-            self._append_log(f"[画风] {self.current_style_name()}：说明 {len(style_text)} 字符"
+            self._append_log(f"[画风] {style_name}：说明 {len(style_text)} 字符"
                              + (f" + 参考图 {os.path.basename(style_ref)}（提交顺序最后一张）" if style_ref
                                 else "（该画风无参考图）"))
 
@@ -2523,6 +2531,11 @@ class GptImage2Widget(QWidget):
             return
         text = self.prompt_edit.toPlainText() if hasattr(self, "prompt_edit") else ""
         style_text = self.current_style_block()[0] if hasattr(self, "style_combo") else ""
+        if self.mode_combo.currentText() == MODE_GENERATE and self.current_style_name():
+            from utils.style_gpt import gpt_generation_style_blocks
+            style_text, rendering = gpt_generation_style_blocks(
+                self._styles_data, self.current_style_name(), style_text)
+            style_text += "\n\n" + rendering
         if hasattr(self, "wardrobe_selector") and self.mode_combo.currentText() != MODE_REPAINT:
             from utils.wardrobe import wardrobe_prompt
             style_text += wardrobe_prompt(self.wardrobe_selector.snapshot())

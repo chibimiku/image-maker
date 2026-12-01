@@ -275,7 +275,7 @@ def build_first_pass_request(styles_data, style_name, analysis_result, content_t
     （"Vertical 2:3 illustration" 之类），实测它能压过请求里的 size —— 所以这里按 size 改写。
     手动选定的尺寸同样按原样传进来，画风参考图的朝向永远不参与。
     """
-    from utils.style_gpt import resolve_style_clauses, style_prompt_gpt
+    from utils.style_gpt import first_pass_rendering_clauses, resolve_style_clauses, style_prompt_gpt
     from utils.styles import style_ref_image, ref_image_valid, style_motif_prompt
 
     name = str(style_name or "")
@@ -302,15 +302,11 @@ def build_first_pass_request(styles_data, style_name, analysis_result, content_t
                            if str(c).strip()] if isinstance(entry, dict) else [])
     motif_prompt = style_motif_prompt(styles_data or {}, name)
     motif_clauses = [motif_prompt] if motif_prompt else []
+    first_clauses = first_pass_rendering_clauses(entry) + generation_clauses + proportion_clauses + motif_clauses
     payload = build_gpt_image_request(analysis_result, style_text=style_text, style_ref_path=ref,
                                       user_hint=user_hint, tier=tier,
-                                      extra_clauses=(clauses + generation_clauses + proportion_clauses
-                                                     + motif_clauses) or None,
+                                      extra_clauses=first_clauses,
                                       content_image_path=content_image_path, content_text=content_text)
-    from utils.style_reference import append_gpt_style_details
-    payload["prompt"], payload["image_paths"] = append_gpt_style_details(
-        payload["prompt"], payload["image_paths"], entry, ref,
-        int(payload["has_content_ref"]))
     payload["reference_detail_crops"] = (entry.get("reference_detail_crops") or []
         if isinstance(entry, dict) and entry.get("reference_details_enabled") is True else [])
     skip_quality_refine = bool(entry.get("skip_quality_refine", False)) if isinstance(entry, dict) else False
@@ -344,10 +340,11 @@ def build_first_pass_request(styles_data, style_name, analysis_result, content_t
         content = str(content_text or "").strip() or resolve_content_text(analysis_result, tier)
         payload["prompt"] = render_prompt_file("analysis-style-reference.md", {
             "style_text": style_text, "content_text": content, "user_hint": user_hint or "None."})
-        # Only genuinely authored additions are retained; derived clauses duplicate the eight fields.
-        reference_clauses = clauses + generation_clauses
-        if reference_clauses:
-            payload["prompt"] += "\n\nRENDERING LANGUAGE:\n- " + "\n- ".join(reference_clauses)
+        if first_clauses:
+            payload["prompt"] += "\n\nRENDERING LANGUAGE:\n- " + "\n- ".join(first_clauses)
+    from utils.style_reference import append_gpt_style_details
+    payload["prompt"], payload["image_paths"] = append_gpt_style_details(
+        payload["prompt"], payload["image_paths"], entry, ref, int(payload["has_content_ref"]))
     payload["prompt_recipe"] = prompt_recipe
     if wardrobe:
         from utils.wardrobe import apply_wardrobe, wardrobe_prompt, wardrobe_continuity
@@ -424,8 +421,7 @@ def pipeline_steps_from_flags(repaint: bool = False, structure: bool = False, lo
     - `repaint_scope`：**「重绘编辑范围」** —— 不裁切、不贴回，只在重绘提示词里要求模型保留不该动的部分：
       `full` / `person_only` / `person_noface` / `details` / `lines_only`（文本见
       `post_process.REPAINT_SCOPE_CLAUSES`）。默认 `full`，让 v5 固件保守修复整图。
-    - `wardrobe=True`：**「衣装重绘」**（用户 2026-10-07 要求）—— 排在「局部重绘」之后、本地
-      「色调校准/加墨」之前的**最后一道 Gemini 重绘**，用专用固件
+    - `wardrobe=True`：**「衣装重绘」**，在本地「色调校准/加墨」之前整图调用 Gemini，用专用固件
       `prompts/gpt-image-optimize/wardrobe-repair-system.md` 只重画角色全部衣装、解决细节散乱，
       保持设定逻辑（件数/配色/材质族/装饰位置/遮挡）不变。它不套用 v5 的保守口径。
     - `local` / `local_regions`：**已停用（2026-10-07 用户要求）**。裁切→重绘→贴回式的局部重绘
@@ -436,8 +432,6 @@ def pipeline_steps_from_flags(repaint: bool = False, structure: bool = False, lo
     - `detail_boost=False`（默认）：局部重绘统一用 2K（该工序已停用，参数仅为兼容）。
     - `content_guard=True`（默认）：仅源图保真重绘，360秒、无重试；双图内容审计失败回退输入原图，
       明确局部新增最多清除一次并复核。`content_guard=False` 保留原参考模式供显式实验。
-    - `local` / `local_regions`：**裁切→重绘→贴回**式的局部重绘。**默认关闭、慎用**：模型会在裁切里
-      重新构图，贴回原坐标就是一块错位内容（§三十：5 画风里报废 2 张）。要修细节请优先用 `repaint_scope`。
     - `tone` / `ink`：**本地工序**（不调 API）—— 色调校准（目标默认取画风参考图）+ 线条加墨。
       实测（§二十八）：当前首图那条链 163.9/68.5/+0.18 → **138.6/93.8/+2.54**；
       A 基底上 136.9/113.2/+1.78 → **131.7/117.8/+3.21**（参考图 135.6/114.3/+2.55）。
@@ -475,7 +469,7 @@ def pipeline_steps_from_flags(repaint: bool = False, structure: bool = False, lo
 def run_gpt_image_pipeline(paths, steps, firmware: str = "", log_callback=None,
                            final_dir: str = None, work_dir: str = None,
                            style_ref_path: str = "", style_clauses=None, strict=False) -> list:
-    """按勾选对 gpt-image 产物跑「重绘 → 结构线叠加 → 局部重绘 → 衣装重绘 → 色调校准 → 加墨」。
+    """按勾选对 gpt-image 产物跑「整图重绘 → 结构线叠加 → 整图衣装重绘 → 色调校准 → 加墨」。
 
     统一委托给 `utils.post_process.run_pipeline`：最后一道工序的产物落 `data/<日期>/`（发布目录），
     中间产物落 `<产物目录>/pipeline-steps/`，并支持断点重试（resume）。

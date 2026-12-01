@@ -31,6 +31,22 @@ def test_crop_is_exact_and_repairs_corrupt_cache(tmp_path):
     assert path.read_bytes() == expected
 
 
+@pytest.mark.parametrize("recipe", ["legacy", "reference"])
+def test_first_pass_preserves_reference_roles_and_separate_rendering(tmp_path, recipe):
+    from utils.analysis_gen import build_first_pass_request
+    style = dict(entry(tmp_path), generation_rendering_clauses=["dry brush"],
+                 repaint_clauses=["secondary pass"], proportion_clauses=["profile proportions"],
+                 motif_enabled=True, motif_clauses=["petals"])
+    req = build_first_pass_request({"ink": style}, "ink", {}, content_text="a courier",
+                                   prompt_recipe=recipe)
+    assert req["image_paths"][-1] == style["ref_image"]
+    for text in ("dry brush", "profile proportions", "petals", "a courier",
+                 "Image 1: face_eyes", "Image 2: full style reference"):
+        assert text in req["prompt"]
+    assert "secondary pass" not in req["prompt"]
+    assert req["clauses"] == ["secondary pass"]
+
+
 @pytest.mark.parametrize("box", [[-0.1, 0, 1, 1], [0, 0, 0, 1], [0, 0, float("nan"), 1],
                                   [0, 0, True, 1], [0, 0, 0.01, 0.01], [0, 0, 1]])
 def test_invalid_region_rejected_before_sending(tmp_path, box):
