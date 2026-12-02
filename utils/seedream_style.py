@@ -50,6 +50,7 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     content_count = len(images)
     profile = entry.get("seedream_generation") if isinstance(entry, dict) else None
     expanded = not content_count and isinstance(profile, dict) and profile.get("expanded_reference_scope") is True
+    eye_rendering = str(profile.get("eye_rendering_prompt") or "").strip() if expanded else ""
     roles = [
         f"Image {index}: content reference. Use it as assigned by the request."
         for index in range(1, content_count + 1)
@@ -58,7 +59,14 @@ def build_seedream_style_request(styles, style_name, content, content_images):
         images.append(detail["path"])
         role = detail["role"]
         treatment = _EXPANDED_FACE_ROLE if expanded and role == "face_eyes" else _DETAIL_ROLES[role]
-        roles.append(f"Image {len(images)}: {treatment}.")
+        detail_role = f"Image {len(images)}: {treatment}."
+        if role == "face_eyes" and eye_rendering:
+            detail_role += (
+                f" Eye drawing from this crop: {eye_rendering} "
+                "Use the requested iris colour, gaze, expression and eye opening. "
+                "Treat a hidden, foreshortened or closed eye as limited evidence."
+            )
+        roles.append(detail_role)
     images.append(reference)
     full_treatment = _EXPANDED_FULL_ROLE if expanded else _FULL_REFERENCE_ROLE
     roles.append(f"Image {len(images)}: {full_treatment}.")

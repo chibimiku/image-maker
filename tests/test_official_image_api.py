@@ -116,12 +116,19 @@ def test_seedream_style_keeps_character_design_separate_from_grayscale_face_refe
 
     style["seedream_generation"] = {
         "expanded_reference_scope": True, "rendering_prompt": "Reflect lilac light within local colours.",
+        "eye_rendering_prompt": "Draw a thin arc with one crisp catchlight.",
         "motif_rendering_prompt": "Use short perforated paper accents near a quiet edge.",
     }
     expanded, expanded_images = official.prepare_official_prompt(official.SEEDREAM, text, [], {"ink": style}, "ink")
     assert expanded_images == images
     assert "lower-lid weight, iris proportions and internal light/dark pattern" in expanded
     assert "Image 2: overall painting method: line weight and edge hierarchy" in expanded
+    assert expanded.index("Image 1: face and eyes") < expanded.index("Eye drawing from this crop:") < expanded.index("Image 2:")
+    assert "Draw a thin arc with one crisp catchlight." in expanded
+    assert "Use the requested iris colour, gaze, expression and eye opening." in expanded
+    text_only_crop, _ = official.prepare_official_prompt(
+        official.SEEDREAM, text, [], {"ink": {**style, "reference_details_enabled": False}}, "ink")
+    assert "Eye drawing from this crop" not in text_only_crop
     assert "Reflect lilac light within local colours." in expanded
     assert "short perforated paper accents" not in expanded
     assert f"Requested scene:\n{text}" in expanded
