@@ -4,6 +4,7 @@
 
 - 使用 `modules.others.official_image_api` 的 `load_official_settings(SEEDREAM, "conf/config.json", resolve_key=True)` 读取本机官方通道设置，调用 `prepare_official_prompt` 和 `generate_official_image`，并交付返回的完整图。采用整图编辑时，第一张输入图是完整底图。
 - App 与 Agent 的 Seedream 请求默认发送 JSON 布尔值 `"watermark": false`。Agent 使用临时脚本或直接调用接口时也显式设置此值，用户当次明确要求水印时才启用。
+- 用 `seedream_generation.surface_rendering_prompt` 记录画风参考中可见的布料厚薄、褶皱、缝线、饰边和配饰反光。按正文保留具体款式、材质、首饰和穿戴状态。预设指定 `style_images_enabled: false` 时，走 Seedream 专用文字画风，用户提供的内容素材仍按原顺序传入。
 - 画风细节以本预设的整图和灰度头部特写为准。用 `seedream_generation.eye_rendering_prompt` 把上眼线、下眼缘、虹膜层次和高光特征绑定到 `face_eyes` 裁片。只描述片中看得清的部分，闭眼、遮挡和侧脸按正文决定睁闭与视线。发束、色层和材质写入 `rendering_prompt`。可选的边框、邮戳或其他图案写入 `motif_rendering_prompt`，仅当预设已启用装饰且正文允许时应用。已指定的发色、瞳色、发型、年龄比例和构图由正文决定。
 
 ## 在本目录请求 GPT 画图或编辑

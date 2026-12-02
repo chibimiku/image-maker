@@ -29,6 +29,12 @@ _EXPANDED_DRAWING_GUIDE = (
     "features, hairstyle, colours, outfit, pose, framing and setting. When the request specifies hair around "
     "the face or excludes decoration, follow that direction. Use the style's lighting within local colours."
 )
+_SURFACE_SCOPE = (
+    "Use these clothing and accessory cues on the items already specified or visible: how folds, seams, "
+    "layered edges, textile grain and reflections are depicted. Keep the garment cut, materials, colours, "
+    "coverage, layers and accessory count or placement from the request or assigned content image. "
+    "Apply ornament treatment to existing decoration. Follow explicit requests to change any of these."
+)
 
 
 def build_seedream_style_request(styles, style_name, content, content_images):
@@ -40,16 +46,30 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     style_text = style_prompt_gpt(styles, style_name) or normalized["prompt_compressed"] or normalized["prompt"]
     motif = style_motif_prompt(styles, style_name)
     images = list(content_images)
+    profile = entry.get("seedream_generation") if isinstance(entry, dict) else None
+    profile = profile if isinstance(profile, dict) else {}
+    surface = str(profile.get("surface_rendering_prompt") or "").strip()
+    surface_guide = f"Clothing and accessory rendering: {surface} {_SURFACE_SCOPE}" if surface else ""
+    if images and surface_guide:
+        surface_guide += " For an edit, apply the style treatment only to clothing or accessories the request asks to change."
+    if profile.get("style_images_enabled") is False:
+        text_style = str(profile.get("text_style_prompt") or "").strip() or style_text
+        content_roles = "\n".join(
+            f"Image {index}: content reference. Use it as assigned by the request."
+            for index in range(1, len(images) + 1)
+        )
+        return "\n\n".join(filter(None, (
+            content_roles, text_style, motif, surface_guide, f"Requested scene:\n{content}",
+        ))), images
     reference = normalized["ref_image"]
     if not reference:
-        return "\n\n".join(filter(None, (content, style_text, motif))), images
+        return "\n\n".join(filter(None, (content, style_text, motif, surface_guide))), images
     if not Path(reference).is_file():
         raise ValueError(f"Seedream 画风全图不存在：{reference}")
 
     details = detail_reference_paths(entry, reference, grayscale_roles=("face_eyes", "hair"))
     content_count = len(images)
-    profile = entry.get("seedream_generation") if isinstance(entry, dict) else None
-    expanded = not content_count and isinstance(profile, dict) and profile.get("expanded_reference_scope") is True
+    expanded = not content_count and profile.get("expanded_reference_scope") is True
     eye_rendering = str(profile.get("eye_rendering_prompt") or "").strip() if expanded else ""
     roles = [
         f"Image {index}: content reference. Use it as assigned by the request."
@@ -69,6 +89,11 @@ def build_seedream_style_request(styles, style_name, content, content_images):
         roles.append(detail_role)
     images.append(reference)
     full_treatment = _EXPANDED_FULL_ROLE if expanded else _FULL_REFERENCE_ROLE
+    if surface:
+        full_treatment += (
+            "; use visible garments and accessories to study fold transitions, fabric finishes, fastenings "
+            "and ornament linework"
+        )
     roles.append(f"Image {len(images)}: {full_treatment}.")
 
     if content_count:
@@ -97,5 +122,6 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     motif_rendering = str(profile.get("motif_rendering_prompt") or "").strip() if expanded and motif else ""
     return "\n\n".join(filter(None, (
         "\n".join(roles), design_rule, style_text, guide, motif, drawing_guide, rendering_prompt, motif_rendering,
+        surface_guide,
         f"Requested scene:\n{content}", identity_guard,
     ))), images

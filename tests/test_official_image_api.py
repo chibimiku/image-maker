@@ -65,7 +65,8 @@ def test_seedream_edit_preserves_three_references_and_wires_only_ark_fields(monk
     bottom.write_bytes(_png("blue"))
     reference.write_bytes(_png("red"))
     entry = {"ref_image": str(reference), "prompt_gpt": "Use delicate contours.",
-             "seedream_generation": {"expanded_reference_scope": True, "rendering_prompt": "Jewel irises."},
+             "seedream_generation": {"expanded_reference_scope": True, "rendering_prompt": "Jewel irises.",
+                                     "surface_rendering_prompt": "Draw fine stitched edges."},
              "reference_details_enabled": True,
              "reference_detail_crops": [{"role": "face_eyes", "box": [0, 0, .5, .5],
                                          "source_sha256": file_hash(reference)}]}
@@ -79,6 +80,8 @@ def test_seedream_edit_preserves_three_references_and_wires_only_ark_fields(monk
     assert "Preserve the content image's character identity" in prompt
     assert "Jewel irises." not in prompt
     assert "iris proportions and highlight placement." in prompt
+    assert "Draw fine stitched edges." in prompt
+    assert "only to clothing or accessories the request asks to change" in prompt
     files = official.generate_official_image(official.SEEDREAM, settings, prompt, images, log=lambda _: None)
     assert Path(files[0]).read_bytes() == payload_image
     url, sent = calls[0]
@@ -118,6 +121,7 @@ def test_seedream_style_keeps_character_design_separate_from_grayscale_face_refe
         "expanded_reference_scope": True, "rendering_prompt": "Reflect lilac light within local colours.",
         "eye_rendering_prompt": "Draw a thin arc with one crisp catchlight.",
         "motif_rendering_prompt": "Use short perforated paper accents near a quiet edge.",
+        "surface_rendering_prompt": "Lay narrow reflections on the requested metal clasp.",
     }
     expanded, expanded_images = official.prepare_official_prompt(official.SEEDREAM, text, [], {"ink": style}, "ink")
     assert expanded_images == images
@@ -130,6 +134,9 @@ def test_seedream_style_keeps_character_design_separate_from_grayscale_face_refe
         official.SEEDREAM, text, [], {"ink": {**style, "reference_details_enabled": False}}, "ink")
     assert "Eye drawing from this crop" not in text_only_crop
     assert "Reflect lilac light within local colours." in expanded
+    assert "use visible garments and accessories" in expanded
+    assert "Lay narrow reflections on the requested metal clasp." in expanded
+    assert "accessory count or placement" in expanded
     assert "short perforated paper accents" not in expanded
     assert f"Requested scene:\n{text}" in expanded
     assert expanded.endswith("Transfer how outlines, highlights and shadows are drawn in the character's own colours.")
@@ -137,6 +144,23 @@ def test_seedream_style_keeps_character_design_separate_from_grayscale_face_refe
     decorated, _ = official.prepare_official_prompt(official.SEEDREAM, text, [], {"ink": style}, "ink")
     assert "short perforated paper accents" in decorated
     assert "excludes decoration, follow that direction" in decorated
+
+
+def test_seedream_text_style_skips_preset_images_and_keeps_user_content(tmp_path):
+    bottom = tmp_path / "original.png"
+    bottom.write_bytes(_png())
+    entry = {"ref_image": str(tmp_path / "absent.png"), "prompt_gpt": "Shared rendering.",
+             "seedream_generation": {"style_images_enabled": False, "text_style_prompt": "Deep plum shadows.",
+                                     "surface_rendering_prompt": "Local gloss on specified leather."}}
+    style = {"test": entry}
+    text = "Change the light around the adult in Image 1."
+    prompt, images = official.prepare_official_prompt(official.SEEDREAM, text, [str(bottom)], style, "test")
+    assert images == [str(bottom)]
+    assert "Image 1: content reference" in prompt
+    assert "Deep plum shadows." in prompt and "Local gloss on specified leather." in prompt
+    assert "Shared rendering." not in prompt and "Image 2:" not in prompt
+    _, empty = official.prepare_official_prompt(official.SEEDREAM, "Paint a new dress.", [], style, "test")
+    assert empty == []
 
 
 def test_settings_are_saved_per_provider_and_keep_other_nodes(monkeypatch, tmp_path):
