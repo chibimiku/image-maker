@@ -632,6 +632,7 @@ def test_app_official_generation_tab_uses_saved_seedream_settings(qapp, monkeypa
     assert widget._worker is None
     assert calls[0][0] == official.DEFAULTS[official.SEEDREAM]["base_url"] + "/images/generations"
     assert calls[0][1]["size"] == "1248x1664"
+    assert calls[0][1]["watermark"] is False
     assert widget.files.count() == 1
     assert Path(widget.files.currentData()).read_bytes() == example
     window.close()

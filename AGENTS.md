@@ -1,5 +1,11 @@
 # Image Maker Agent Guide
 
+## 在本目录请求 Seedream 画图或编辑
+
+- 使用 `modules.others.official_image_api` 的 `load_official_settings(SEEDREAM, "conf/config.json", resolve_key=True)` 读取本机官方通道设置，调用 `prepare_official_prompt` 和 `generate_official_image`，并交付返回的完整图。采用整图编辑时，第一张输入图是完整底图。
+- App 与 Agent 的 Seedream 请求默认发送 JSON 布尔值 `"watermark": false`。Agent 使用临时脚本或直接调用接口时也显式设置此值，用户当次明确要求水印时才启用。
+- 画风细节以本预设的整图和灰度头部特写为准。将观察到的眼线、虹膜、发束、色层和材质写入 `seedream_generation.rendering_prompt`。可选的边框、邮戳或其他图案写入 `motif_rendering_prompt`，仅当预设已启用装饰且正文允许时应用。已指定的发色、瞳色、发型、年龄比例和构图由正文决定。
+
 ## 在本目录请求 GPT 画图或编辑
 
 - 用户说“使用 GPT 接口画图……”时，实际运行项目入口并交付生成文件。以下命令均从仓库根目录用项目 Python 执行（Windows 为 `.\.venv\Scripts\python.exe`）。历史实验脚本仅用于复现实验。

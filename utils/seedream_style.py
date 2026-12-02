@@ -25,8 +25,9 @@ _EXPANDED_FULL_ROLE = (
 _EXPANDED_DRAWING_GUIDE = (
     "Carry the references' drawing treatment through the complete scene. Use their eye rendering and facial "
     "simplification, group the existing hairstyle into locks with the reference's stroke rhythm and edge softness, "
-    "and paint cloth with the reference's level of texture and light transmission. Keep every explicit feature "
-    "and action from the requested scene. Use the style's contrast and reflected light within those local colours."
+    "and paint cloth with the reference's level of texture and light transmission. Keep the requested facial "
+    "features, hairstyle, colours, outfit, pose, framing and setting. When the request specifies hair around "
+    "the face or excludes decoration, follow that direction. Use the style's lighting within local colours."
 )
 
 
@@ -85,7 +86,8 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     guide = "\n".join(str(clause).strip() for clause in rendering if str(clause).strip())
     drawing_guide = _EXPANDED_DRAWING_GUIDE if expanded else ""
     rendering_prompt = str(profile.get("rendering_prompt") or "").strip() if expanded else ""
+    motif_rendering = str(profile.get("motif_rendering_prompt") or "").strip() if expanded and motif else ""
     return "\n\n".join(filter(None, (
-        "\n".join(roles), design_rule, style_text, guide, motif, drawing_guide, rendering_prompt,
+        "\n".join(roles), design_rule, style_text, guide, motif, drawing_guide, rendering_prompt, motif_rendering,
         f"Requested scene:\n{content}", identity_guard,
     ))), images

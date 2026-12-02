@@ -40,7 +40,7 @@ DEFAULTS = {
                guidance_scale="", prompt_enhance=False, watermark=True),
     SEEDREAM: dict(base_url="https://ark.cn-beijing.volces.com/api/v3", env_slug="ark", model=ARK_MODEL,
                    timeout=600, size="2K", output_format="png", response_format="url",
-                   background="auto", watermark=True),
+                   background="auto", watermark=False),
 }
 
 OFFICIAL_BASES = {

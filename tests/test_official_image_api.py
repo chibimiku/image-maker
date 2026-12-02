@@ -86,6 +86,7 @@ def test_seedream_edit_preserves_three_references_and_wires_only_ark_fields(monk
     assert sent["headers"]["Authorization"] == "Bearer ark-key"
     assert set(sent["json"]) == {"model", "prompt", "image", "size", "background", "output_format",
                                  "watermark", "response_format"}
+    assert sent["json"]["watermark"] is False
     assert all(base64.b64decode(data.split(",", 1)[1]) == Path(path).read_bytes()
                for data, path in zip(sent["json"]["image"], images, strict=True))
 
@@ -115,14 +116,20 @@ def test_seedream_style_keeps_character_design_separate_from_grayscale_face_refe
 
     style["seedream_generation"] = {
         "expanded_reference_scope": True, "rendering_prompt": "Reflect lilac light within local colours.",
+        "motif_rendering_prompt": "Use short perforated paper accents near a quiet edge.",
     }
     expanded, expanded_images = official.prepare_official_prompt(official.SEEDREAM, text, [], {"ink": style}, "ink")
     assert expanded_images == images
     assert "lower-lid weight, iris proportions and internal light/dark pattern" in expanded
     assert "Image 2: overall painting method: line weight and edge hierarchy" in expanded
     assert "Reflect lilac light within local colours." in expanded
+    assert "short perforated paper accents" not in expanded
     assert f"Requested scene:\n{text}" in expanded
     assert expanded.endswith("Transfer how outlines, highlights and shadows are drawn in the character's own colours.")
+    style.update(motif_enabled=True, motif_clauses=["small paper flourishes"])
+    decorated, _ = official.prepare_official_prompt(official.SEEDREAM, text, [], {"ink": style}, "ink")
+    assert "short perforated paper accents" in decorated
+    assert "excludes decoration, follow that direction" in decorated
 
 
 def test_settings_are_saved_per_provider_and_keep_other_nodes(monkeypatch, tmp_path):
@@ -132,6 +139,7 @@ def test_settings_are_saved_per_provider_and_keep_other_nodes(monkeypatch, tmp_p
     config_path.write_text(json.dumps(baseline), encoding="utf-8")
     monkeypatch.setenv("MOSS_API_KEY", "environment-moss")
     assert official.load_official_settings(official.MINIMAX, config_path)["area"] == "1K"
+    assert official.load_official_settings(official.SEEDREAM, config_path)["watermark"] is False
     for provider, changes in (
         (official.MINIMAX, {"area": "2K"}),
         (official.MOSS, {"seed": "42", "api_key": "local-moss"}),
