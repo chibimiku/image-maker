@@ -4,7 +4,7 @@ from pathlib import Path
 
 from utils.style_gpt import style_prompt_gpt
 from utils.style_reference import detail_reference_paths
-from utils.styles import is_wardrobe_style, normalize_style_entry, style_enabled, style_motif_prompt
+from utils.styles import is_wardrobe_style, motif_prompt_from_clauses, normalize_style_entry, style_enabled, style_motif_prompt
 
 
 _DETAIL_ROLES = {
@@ -44,10 +44,12 @@ def build_seedream_style_request(styles, style_name, content, content_images):
         raise ValueError(f"Seedream 只能选择已启用的画风预设：{style_name}")
     normalized = normalize_style_entry(entry)
     style_text = style_prompt_gpt(styles, style_name) or normalized["prompt_compressed"] or normalized["prompt"]
-    motif = style_motif_prompt(styles, style_name)
     images = list(content_images)
     profile = entry.get("seedream_generation") if isinstance(entry, dict) else None
     profile = profile if isinstance(profile, dict) else {}
+    local_motifs = profile.get("motif_clauses")
+    motif = (motif_prompt_from_clauses(local_motifs) if not images and isinstance(local_motifs, list)
+             else style_motif_prompt(styles, style_name))
     surface = str(profile.get("surface_rendering_prompt") or "").strip()
     surface_guide = f"Clothing and accessory rendering: {surface} {_SURFACE_SCOPE}" if surface else ""
     if images and surface_guide:

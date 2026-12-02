@@ -145,6 +145,14 @@ def test_seedream_style_keeps_character_design_separate_from_grayscale_face_refe
     assert "short perforated paper accents" in decorated
     assert "excludes decoration, follow that direction" in decorated
 
+    style["motif_enabled"] = False
+    style["seedream_generation"]["motif_clauses"] = ["translucent flowers near the frame edge"]
+    provider_motifs, _ = official.prepare_official_prompt(official.SEEDREAM, text, [], {"ink": style}, "ink")
+    assert "translucent flowers near the frame edge" in provider_motifs
+    assert "small paper flourishes" not in provider_motifs
+    edited, _ = official.prepare_official_prompt(official.SEEDREAM, text, [str(reference)], {"ink": style}, "ink")
+    assert "translucent flowers near the frame edge" not in edited
+
 
 def test_seedream_text_style_skips_preset_images_and_keeps_user_content(tmp_path):
     bottom = tmp_path / "original.png"
