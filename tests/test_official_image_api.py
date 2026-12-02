@@ -147,11 +147,18 @@ def test_seedream_style_keeps_character_design_separate_from_grayscale_face_refe
 
     style["motif_enabled"] = False
     style["seedream_generation"]["motif_clauses"] = ["translucent flowers near the frame edge"]
+    style["seedream_generation"]["default_design_prompt"] = "For unspecified heels, use clear crystal."
+    style["seedream_generation"]["style_prompt"] = "Clean jewel-tone shadows with pale glazes."
     provider_motifs, _ = official.prepare_official_prompt(official.SEEDREAM, text, [], {"ink": style}, "ink")
     assert "translucent flowers near the frame edge" in provider_motifs
     assert "small paper flourishes" not in provider_motifs
+    assert "Clean jewel-tone shadows with pale glazes." in provider_motifs
+    assert "Wash and ink." not in provider_motifs
+    assert "Defaults for unspecified design details: For unspecified heels, use clear crystal." in provider_motifs
+    assert f"Follow the requested scene for every explicit detail.\n\nRequested scene:\n{text}" in provider_motifs
     edited, _ = official.prepare_official_prompt(official.SEEDREAM, text, [str(reference)], {"ink": style}, "ink")
     assert "translucent flowers near the frame edge" not in edited
+    assert "For unspecified heels, use clear crystal." not in edited
 
 
 def test_seedream_text_style_skips_preset_images_and_keeps_user_content(tmp_path):

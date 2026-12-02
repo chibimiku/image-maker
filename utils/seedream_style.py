@@ -43,10 +43,19 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     if entry is None or not style_enabled(styles, style_name) or is_wardrobe_style(style_name, entry):
         raise ValueError(f"Seedream 只能选择已启用的画风预设：{style_name}")
     normalized = normalize_style_entry(entry)
-    style_text = style_prompt_gpt(styles, style_name) or normalized["prompt_compressed"] or normalized["prompt"]
     images = list(content_images)
     profile = entry.get("seedream_generation") if isinstance(entry, dict) else None
     profile = profile if isinstance(profile, dict) else {}
+    style_text = (
+        str(profile.get("style_prompt") or "").strip() or style_prompt_gpt(styles, style_name)
+        or normalized["prompt_compressed"] or normalized["prompt"]
+    )
+    default_design = str(profile.get("default_design_prompt") or "").strip() if not images else ""
+    default_guide = (
+        f"Defaults for unspecified design details: {default_design} "
+        "Follow the requested scene for every explicit detail."
+        if default_design else ""
+    )
     local_motifs = profile.get("motif_clauses")
     motif = (motif_prompt_from_clauses(local_motifs) if not images and isinstance(local_motifs, list)
              else style_motif_prompt(styles, style_name))
@@ -61,11 +70,11 @@ def build_seedream_style_request(styles, style_name, content, content_images):
             for index in range(1, len(images) + 1)
         )
         return "\n\n".join(filter(None, (
-            content_roles, text_style, motif, surface_guide, f"Requested scene:\n{content}",
+            content_roles, text_style, motif, surface_guide, default_guide, f"Requested scene:\n{content}",
         ))), images
     reference = normalized["ref_image"]
     if not reference:
-        return "\n\n".join(filter(None, (content, style_text, motif, surface_guide))), images
+        return "\n\n".join(filter(None, (content, style_text, motif, surface_guide, default_guide))), images
     if not Path(reference).is_file():
         raise ValueError(f"Seedream 画风全图不存在：{reference}")
 
@@ -124,6 +133,6 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     motif_rendering = str(profile.get("motif_rendering_prompt") or "").strip() if expanded and motif else ""
     return "\n\n".join(filter(None, (
         "\n".join(roles), design_rule, style_text, guide, motif, drawing_guide, rendering_prompt, motif_rendering,
-        surface_guide,
+        surface_guide, default_guide,
         f"Requested scene:\n{content}", identity_guard,
     ))), images
