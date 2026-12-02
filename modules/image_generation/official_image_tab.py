@@ -1,0 +1,297 @@
+"""Qt settings and generation for the three direct image APIs."""
+
+from pathlib import Path
+
+from PyQt6.QtCore import QThread, QUrl, pyqtSignal
+from PyQt6.QtGui import QDesktopServices, QPixmap
+from PyQt6.QtWidgets import (
+    QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+    QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QSplitter,
+    QTabWidget, QVBoxLayout, QWidget,
+)
+
+from modules.image_generation.gpt_image2_tab import ResizableImagePreview
+from modules.image_generation.ref_image_grid import RefImageGrid
+from modules.others import official_image_api as official
+
+
+FIELDS = {
+    official.MINIMAX: {
+        "model": ("模型", official.api.MINIMAX_H3_MODELS),
+        "size": ("尺寸 · auto 或宽x高", str),
+        "aspect_ratio": ("比例 · auto 或 X:Y（仅自动尺寸）", str),
+        "area": ("分辨率（仅自动尺寸）", ("1K", "2K", "4K")),
+        "n": ("张数", (1, 10)),
+        "output_format": ("文件格式", ("png", "jpeg", "webp")),
+        "response_format": ("响应格式", ("url", "b64_json")),
+        "output_compression": ("压缩质量 · 0–100，留空用默认值", str),
+        "disable_prompt_enhanced": ("关闭提示词增强（仅文生图）", bool),
+        "aigc_watermark": ("添加水印", bool),
+    },
+    official.MOSS: {
+        "model": ("模型", (*official.MOSS_MODELS, *(f"{model}-2026-10-09" for model in official.MOSS_MODELS))),
+        "size": ("尺寸 · 宽x高", str),
+        "negative_prompt": ("负向提示词", str),
+        "seed": ("随机种子 · 留空随机", str),
+        "num_inference_steps": ("推理步数 · 留空用默认值", str),
+        "guidance_scale": ("引导系数 · 留空用默认值", str),
+        "prompt_enhance": ("提示词增强（另计费）", bool),
+        "watermark": ("添加可见水印", bool),
+    },
+    official.SEEDREAM: {
+        "model": ("模型 ID 或方舟接入点 ID", str),
+        "size": ("尺寸 · 1K / 1.5K / 2K 或宽x高", str),
+        "output_format": ("文件格式", ("png", "jpeg")),
+        "response_format": ("响应格式", ("url", "b64_json")),
+        "background": ("背景", ("auto", "opaque", "transparent")),
+        "watermark": ("添加水印", bool),
+    },
+}
+
+NOTES = {
+    official.MINIMAX: "最多 16 张参考图。带图时启用编辑接口与提示词增强。压缩质量用于 JPEG / WebP。",
+    official.MOSS: "纯文生图。每次 1 张 PNG，结果通过 URL 返回。选画风时使用文字画风。",
+    official.SEEDREAM: ("每次 1 张，支持最多 10 张参考图。透明背景使用 PNG。"
+                        "画风参考用于眼线、刘海和发束画法。发瞳色、扎发结构由正文或人物素材决定。"),
+}
+
+
+class OfficialImageSettings(QTabWidget):
+    def __init__(self, config_path, parent=None):
+        super().__init__(parent)
+        self.config_path = config_path
+        self.pages = {}
+        for provider, label in official.LABELS.items():
+            self._add_provider(provider, label)
+
+    def select_provider(self, provider):
+        self.setCurrentWidget(self.pages[provider])
+
+    def _add_provider(self, provider, label):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        note = QLabel(NOTES[provider])
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        form = QFormLayout()
+        layout.addLayout(form)
+        fields = {
+            "base_url": ("官方地址", official.OFFICIAL_BASES[provider]),
+            "api_key": (f"API Key · 可用 {official.KEY_NAMES[provider]}", str),
+            "timeout": ("请求超时（秒）", (10, 3600)),
+            **FIELDS[provider],
+        }
+        status = QLabel()
+        try:
+            values = official.load_official_settings(provider, self.config_path)
+        except (OSError, ValueError) as exc:
+            values = official.DEFAULTS[provider]
+            status.setText(f"读取配置失败：{exc}")
+        editors = {}
+        for field, (title, kind) in fields.items():
+            control = self._create_control(kind, values.get(field))
+            editors[field] = control
+            form.addRow(title, control)
+        editors["api_key"].setEchoMode(QLineEdit.EchoMode.Password)
+        editors["api_key"].setPlaceholderText("本机环境变量优先")
+        save = QPushButton("保存本厂商配置")
+        save.clicked.connect(lambda: self._save(provider, editors, status))
+        layout.addWidget(save)
+        layout.addWidget(status)
+        layout.addStretch()
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(page)
+        self.pages[provider] = scroll
+        self.addTab(scroll, label)
+
+    @staticmethod
+    def _create_control(kind, value):
+        if kind is str:
+            return QLineEdit(str(value) if value is not None else "")
+        if kind is bool:
+            control = QCheckBox()
+            control.setChecked(value is True)
+            return control
+        if isinstance(kind[0], int):
+            control = QSpinBox()
+            control.setRange(*kind)
+            try:
+                control.setValue(int(value))
+            except (ValueError, TypeError):
+                pass
+            return control
+        control = QComboBox()
+        control.addItems(kind)
+        if value in kind:
+            control.setCurrentText(value)
+        return control
+
+    def _save(self, provider, editors, status):
+        changes = {}
+        for name, control in editors.items():
+            if isinstance(control, QLineEdit):
+                changes[name] = control.text().strip()
+            elif isinstance(control, QComboBox):
+                changes[name] = control.currentText()
+            elif isinstance(control, QCheckBox):
+                changes[name] = control.isChecked()
+            else:
+                changes[name] = control.value()
+        try:
+            official.save_official_settings(provider, self.config_path, changes)
+        except (OSError, ValueError) as exc:
+            status.setText(f"保存失败：{exc}")
+        else:
+            status.setText("已保存。下一次生成会读取这份配置。")
+
+
+class OfficialImageWorker(QThread):
+    log = pyqtSignal(str)
+    result = pyqtSignal(list)
+    error = pyqtSignal(str)
+
+    def __init__(self, provider, settings, prompt, images, parent):
+        super().__init__(parent)
+        self.request = (provider, settings, prompt, images)
+
+    def run(self):
+        try:
+            self.result.emit(official.generate_official_image(*self.request, log=self.log.emit))
+        except Exception as exc:
+            self.error.emit(str(exc))
+
+
+class OfficialImageWidget(QWidget):
+    settings_requested = pyqtSignal(str)
+
+    def __init__(self, config_path, get_styles, parent=None):
+        super().__init__(parent)
+        self.config_path = config_path
+        self.get_styles = get_styles
+        self._worker = None
+        layout = QVBoxLayout(self)
+        row = QHBoxLayout()
+        self.provider = QComboBox()
+        for key, label in official.LABELS.items():
+            self.provider.addItem(label, key)
+        row.addWidget(self.provider)
+        settings = QPushButton("配置此接口")
+        settings.clicked.connect(lambda: self.settings_requested.emit(self.provider.currentData()))
+        row.addWidget(settings)
+        row.addStretch()
+        layout.addLayout(row)
+        self.capabilities = QLabel()
+        self.capabilities.setWordWrap(True)
+        layout.addWidget(self.capabilities)
+
+        split = QSplitter()
+        layout.addWidget(split, 1)
+        editor = QWidget()
+        inputs = QVBoxLayout(editor)
+        self.style = QComboBox()
+        inputs.addWidget(self.style)
+        self.prompt = QPlainTextEdit()
+        self.prompt.setPlaceholderText("描述要生成的画面，或说明要如何修改第一张素材图。")
+        inputs.addWidget(self.prompt, 1)
+        self.image_section = QWidget()
+        attachments = QVBoxLayout(self.image_section)
+        attachments.setContentsMargins(0, 0, 0, 0)
+        self.attach = QPushButton("添加素材图")
+        self.attach.clicked.connect(self._add_references)
+        attachments.addWidget(self.attach)
+        self.references = RefImageGrid(max_images=16, compact_when_empty=True)
+        attachments.addWidget(self.references)
+        inputs.addWidget(self.image_section)
+        self.generate = QPushButton("开始生成")
+        self.generate.clicked.connect(self._start)
+        inputs.addWidget(self.generate)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        inputs.addWidget(self.status)
+        split.addWidget(editor)
+
+        output = QWidget()
+        outputs = QVBoxLayout(output)
+        self.preview = ResizableImagePreview()
+        outputs.addWidget(self.preview, 1)
+        self.files = QComboBox()
+        self.files.currentIndexChanged.connect(self._show_image)
+        outputs.addWidget(self.files)
+        self.open_file = QPushButton("打开原图")
+        self.open_file.setEnabled(False)
+        self.open_file.clicked.connect(self._open_image)
+        outputs.addWidget(self.open_file)
+        split.addWidget(output)
+        split.setSizes([450, 550])
+
+        self.provider.currentIndexChanged.connect(self._provider_changed)
+        self._provider_changed()
+
+    def update_styles(self, names):
+        current = self.style.currentData()
+        self.style.clear()
+        self.style.addItem("不附加画风", "")
+        for name in names:
+            self.style.addItem(name, name)
+        self.style.setCurrentIndex(max(0, self.style.findData(current)))
+
+    def _provider_changed(self):
+        provider = self.provider.currentData()
+        self.capabilities.setText(NOTES[provider])
+        self.image_section.setVisible(bool(official.REFERENCE_LIMITS[provider]))
+
+    def _add_references(self):
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "选择素材图", "", "图片 (*.png *.jpg *.jpeg *.webp *.bmp *.tiff *.gif)")
+        if paths:
+            self.references.add_paths(paths)
+
+    def _start(self):
+        if self._worker is not None:
+            return
+        provider = self.provider.currentData()
+        try:
+            config = official.load_official_settings(provider, self.config_path, resolve_key=True)
+            paths = self.references.paths() if official.REFERENCE_LIMITS[provider] else []
+            prompt, images = official.prepare_official_prompt(
+                provider, self.prompt.toPlainText(), paths, self.get_styles() or {}, self.style.currentData())
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "官方接口", str(exc))
+            return
+        self.generate.setEnabled(False)
+        self.provider.setEnabled(False)
+        self.status.setText(f"正在请求 {official.LABELS[provider]} · {len(images)} 张参考图")
+        self._worker = OfficialImageWorker(provider, config, prompt, images, self)
+        self._worker.log.connect(self.status.setText)
+        self._worker.error.connect(self._show_error)
+        self._worker.result.connect(self._show_results)
+        self._worker.finished.connect(self._finish)
+        self._worker.start()
+
+    def _show_results(self, paths):
+        self.files.clear()
+        for path in paths:
+            self.files.addItem(Path(path).name, path)
+        self.status.setText(f"已保存 {len(paths)} 张图片。")
+
+    def _show_error(self, message):
+        self.status.setText(message)
+
+    def _finish(self):
+        self.generate.setEnabled(True)
+        self.provider.setEnabled(True)
+        self._worker.deleteLater()
+        self._worker = None
+
+    def _show_image(self):
+        path = self.files.currentData()
+        self.open_file.setEnabled(bool(path))
+        if path:
+            self.preview.setPixmap(QPixmap(path))
+
+    def _open_image(self):
+        path = self.files.currentData()
+        if path:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).resolve())))

@@ -299,6 +299,23 @@ def test_image_edit_route_and_inline_reference(monkeypatch, tmp_path):
     assert len(files) == 1
 
 
+@pytest.mark.parametrize("failure", ["missing", "corrupted"])
+def test_unreadable_reference_stops_entire_request(monkeypatch, tmp_path, failure):
+    from PIL import Image
+    first = tmp_path / "first.png"
+    Image.new("RGB", (128, 128)).save(first)
+    bad = tmp_path / "second.png"
+    if failure == "corrupted":
+        bad.write_bytes(b"not an image")
+    calls = _capture_post(monkeypatch, {})
+    for images, index in (([str(first), str(bad)], 2), ([str(bad)], 1)):
+        result = generate_image_minimax_h3(prompt="Keep both inputs", image_paths=images,
+                                          config_snapshot=_config(), return_metadata=True)
+        assert result["saved_files"] == []
+        assert result["server_response_raw"] == {"error": "reference_encode_failed", "reference_index": index}
+        assert not calls
+
+
 def test_reference_count_is_capped(monkeypatch, tmp_path):
     from PIL import Image
     refs = []

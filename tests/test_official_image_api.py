@@ -1,0 +1,157 @@
+import base64
+from copy import deepcopy
+import io
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+from PIL import Image
+import pytest
+
+from modules.others import official_image_api as official
+from utils.style_reference import file_hash
+
+
+def _png(color="red"):
+    buffer = io.BytesIO()
+    Image.new("RGBA", (128, 192), color).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def _intercept_images(monkeypatch, tmp_path, data):
+    calls = []
+
+    def post(url, **kwargs):
+        calls.append((url, kwargs))
+        return SimpleNamespace(status_code=200, json=lambda: {"data": [data]})
+
+    monkeypatch.setattr(official.api, "http_post", post)
+    monkeypatch.setattr(official.api, "resolve_save_dir", lambda *args: str(tmp_path))
+    return calls
+
+
+def test_moss_native_text_request_downloads_without_api_key(monkeypatch, tmp_path):
+    calls = _intercept_images(monkeypatch, tmp_path, {"url": "https://output.example/moss.png"})
+    downloads = []
+
+    def download(url, **options):
+        downloads.append((url, options))
+        return _png()
+
+    monkeypatch.setattr(official.api, "_download_image_with_referer_retry", download)
+    settings = {**official.DEFAULTS[official.MOSS], "api_key": "moss-key",
+                "size": "1248x1664", "seed": "0", "guidance_scale": "0", "num_inference_steps": "30"}
+    files = official.generate_official_image(official.MOSS, settings, "Paint a lake", [], log=lambda _: None)
+    assert Path(files[0]).read_bytes() == _png()
+    url, sent = calls[0]
+    assert url == "https://api.mosi.cn/v1/images/generations"
+    assert sent["headers"]["Authorization"] == "Bearer moss-key"
+    assert sent["json"] == {
+        "model": "moss-image-sft-1.0", "prompt": "Paint a lake", "size": "1248x1664", "n": 1,
+        "response_format": "url", "prompt_enhance": False, "output_watermark": {"enabled": True},
+        "seed": 0, "guidance_scale": 0.0, "num_inference_steps": 30,
+    }
+    assert downloads == [("https://output.example/moss.png", {"timeout_s": 120})]
+    with pytest.raises(ValueError, match="只接收文字"):
+        official.generate_official_image(official.MOSS, settings, "Paint a lake", ["reference"], log=lambda _: None)
+    assert len(calls) == 1
+
+
+def test_seedream_edit_preserves_three_references_and_wires_only_ark_fields(monkeypatch, tmp_path):
+    payload_image = _png("green")
+    calls = _intercept_images(monkeypatch, tmp_path, {"b64_json": base64.b64encode(payload_image).decode("ascii")})
+    bottom = tmp_path / "bottom.png"
+    reference = tmp_path / "reference.png"
+    bottom.write_bytes(_png("blue"))
+    reference.write_bytes(_png("red"))
+    entry = {"ref_image": str(reference), "prompt_gpt": "Use delicate contours.",
+             "seedream_generation": {"expanded_reference_scope": True, "rendering_prompt": "Jewel irises."},
+             "reference_details_enabled": True,
+             "reference_detail_crops": [{"role": "face_eyes", "box": [0, 0, .5, .5],
+                                         "source_sha256": file_hash(reference)}]}
+    settings = {**official.DEFAULTS[official.SEEDREAM], "api_key": "ark-key",
+                "size": "1248x1664", "response_format": "b64_json", "background": "transparent"}
+    prompt, images = official.prepare_official_prompt(
+        official.SEEDREAM, "Adjust the light in Image 1.", [str(bottom)], {"test-style": entry}, "test-style")
+    assert images[0] == str(bottom)
+    assert images[-1] == str(reference)
+    assert "Image 2: face and eyes (grayscale):" in prompt
+    assert "Preserve the content image's character identity" in prompt
+    assert "Jewel irises." not in prompt
+    assert "iris proportions and highlight placement." in prompt
+    files = official.generate_official_image(official.SEEDREAM, settings, prompt, images, log=lambda _: None)
+    assert Path(files[0]).read_bytes() == payload_image
+    url, sent = calls[0]
+    assert url == "https://ark.cn-beijing.volces.com/api/v3/images/generations"
+    assert sent["headers"]["Authorization"] == "Bearer ark-key"
+    assert set(sent["json"]) == {"model", "prompt", "image", "size", "background", "output_format",
+                                 "watermark", "response_format"}
+    assert all(base64.b64decode(data.split(",", 1)[1]) == Path(path).read_bytes()
+               for data, path in zip(sent["json"]["image"], images, strict=True))
+
+
+def test_seedream_style_keeps_character_design_separate_from_grayscale_face_reference(tmp_path):
+    reference = tmp_path / "style.png"
+    reference.write_bytes(_png())
+    style = {"enabled": True, "ref_image": str(reference), "prompt_gpt": "Wash and ink.",
+             "reference_details_enabled": True,
+             "reference_detail_crops": [{"role": "face_eyes", "box": [0, 0, .5, .5],
+                                         "source_sha256": file_hash(reference)}]}
+    text = "An adult with green eyes and one high chestnut ponytail reading beside a window."
+    prompt, images = official.prepare_official_prompt(official.SEEDREAM, text, [], {"ink": style}, "ink")
+    assert images[1] == str(reference)
+    assert len(images) == 2
+    assert "Image 1: face and eyes (grayscale):" in prompt
+    assert "Image 2: overall painting method, edge handling and light treatment." in prompt
+    assert "make independent choices" in prompt
+    assert "the number, position and kind of ponytails, braids or buns wherever specified" in prompt
+    assert text in prompt
+    with Image.open(images[0]) as detail, Image.open(images[1]) as original:
+        r, g, b = detail.convert("RGB").getpixel((0, 0))
+        assert r == g == b
+        assert original.convert("RGB").getpixel((0, 0)) == (255, 0, 0)
+    with pytest.raises(ValueError, match="只.*启用"):
+        official.prepare_official_prompt(official.SEEDREAM, text, [], {"ink": {**style, "enabled": False}}, "ink")
+
+    style["seedream_generation"] = {
+        "expanded_reference_scope": True, "rendering_prompt": "Reflect lilac light within local colours.",
+    }
+    expanded, expanded_images = official.prepare_official_prompt(official.SEEDREAM, text, [], {"ink": style}, "ink")
+    assert expanded_images == images
+    assert "lower-lid weight, iris proportions and internal light/dark pattern" in expanded
+    assert "Image 2: overall painting method: line weight and edge hierarchy" in expanded
+    assert "Reflect lilac light within local colours." in expanded
+    assert f"Requested scene:\n{text}" in expanded
+    assert expanded.endswith("Transfer how outlines, highlights and shadows are drawn in the character's own colours.")
+
+
+def test_settings_are_saved_per_provider_and_keep_other_nodes(monkeypatch, tmp_path):
+    config_path = tmp_path / "config.json"
+    baseline = {"current_api": "aigc2d", "apis": {
+        "aigc2d": {"model": "existing"}, "minimax-h3": {"resolution": "1K"}}}
+    config_path.write_text(json.dumps(baseline), encoding="utf-8")
+    monkeypatch.setenv("MOSS_API_KEY", "environment-moss")
+    assert official.load_official_settings(official.MINIMAX, config_path)["area"] == "1K"
+    for provider, changes in (
+        (official.MINIMAX, {"area": "2K"}),
+        (official.MOSS, {"seed": "42", "api_key": "local-moss"}),
+        (official.SEEDREAM, {"background": "transparent"}),
+    ):
+        official.save_official_settings(provider, config_path, changes)
+    data = json.loads(config_path.read_text(encoding="utf-8"))
+    assert data["current_api"] == baseline["current_api"]
+    assert data["apis"] == baseline["apis"]
+    assert official.load_official_settings(official.MINIMAX, config_path)["area"] == "2K"
+    assert "seed" not in official.load_official_settings(official.SEEDREAM, config_path)
+    assert "background" not in official.load_official_settings(official.MOSS, config_path)
+    assert official.load_official_settings(official.MOSS, config_path, resolve_key=True)["api_key"] == "environment-moss"
+    assert data[official.CONFIG_NODE][official.MOSS]["api_key"] == "local-moss"
+
+
+@pytest.mark.parametrize("provider", official.DEFAULTS)
+def test_official_api_rejects_aigc2d_endpoint(monkeypatch, provider):
+    settings = deepcopy(official.DEFAULTS[provider])
+    settings.update(api_key="key", base_url="https://new.aigc2d.com/v1")
+    monkeypatch.setattr(official.api, "http_post", lambda *a, **kw: pytest.fail("unexpected network call"))
+    with pytest.raises(ValueError, match="官方接口地址"):
+        official.generate_official_image(provider, settings, "exterior", [], log=lambda _: None)

@@ -2775,7 +2775,8 @@ def resolve_minimax_h3_endpoint(api_base=None, has_images: bool = False) -> str:
 
 def minimax_h3_reference_data_uri(img_path, max_dim: int = 2048) -> str:
     """参考图 → `data:image/<格式>;base64,<Base64>`（文档支持的三种写法里唯一不需要公网/上传服务的）。"""
-    mime_type, b64_data = to_base64_compressed(img_path, max_dim=max_dim)
+    mime_type, data = _encode_image_for_transmission(img_path, max_dim=max_dim)
+    b64_data = base64.b64encode(data).decode("ascii")
     return f"data:{mime_type};base64,{b64_data}"
 
 
@@ -3346,21 +3347,23 @@ def generate_image_minimax_h3(prompt: str, image_paths: list = None, model: str 
         combined_prompt = f"{combined_prompt}\n\n{post_text}"
 
     # ---- 参考图：本地文件 → data URI（文档支持 data:image/...;base64,...）----
-    ref_paths = _existing_image_paths(image_paths)
+    ref_paths = list(image_paths or [])
     if len(ref_paths) > MINIMAX_H3_MAX_REFERENCE_IMAGES:
         logger.warning(f"MiniMax H3 参考图最多 {MINIMAX_H3_MAX_REFERENCE_IMAGES} 张，"
                        f"收到 {len(ref_paths)} 张，已截断")
         _log(f"[生成/minimax-h3] 参考图超过 {MINIMAX_H3_MAX_REFERENCE_IMAGES} 张，已截断")
         ref_paths = ref_paths[:MINIMAX_H3_MAX_REFERENCE_IMAGES]
     image_items = []
-    for ref_path in ref_paths:
+    for index, ref_path in enumerate(ref_paths, 1):
         try:
             image_items.append({"image_url": minimax_h3_reference_data_uri(ref_path)})
-        except Exception as exc:  # noqa: BLE001 - 单张参考图失败不该拖垮整次生成
-            logger.warning(f"MiniMax H3 参考图编码失败，已跳过 {ref_path}: {exc}")
+        except Exception as exc:  # Pillow may raise different errors for different decoders.
+            message = f"MiniMax H3 第 {index} 张参考图无法读取：{ref_path}（{exc}）"
+            logger.warning(message)
+            _log(message)
+            return _result([], raw_text=message,
+                           raw={"error": "reference_encode_failed", "reference_index": index})
     is_edit = bool(image_items)
-    if ref_paths and not image_items:
-        _log("[生成/minimax-h3] 参考图全部编码失败，本次按文生图发送")
 
     try:
         payload = build_minimax_h3_payload(

@@ -64,6 +64,7 @@ _boot_stage("加载图片生成模块", 0.50)
 from modules.video_generation.video_gen_tab import VideoGenWidget
 # 【新增】gpt-image-2 专用生图/编辑 Tab（同界面切换 new.aigc2d / autodl）
 from modules.image_generation.gpt_image2_tab import GptImage2Widget
+from modules.image_generation.official_image_tab import OfficialImageSettings, OfficialImageWidget
 from modules.video_generation.video_gen_tab import VideoGenWidget
 # 【新增】资料大 Tab: tag 速查（本地固化 booru 标签数据）
 from modules.reference.tag_quick_ref_tab import TagQuickRefWidget
@@ -441,6 +442,8 @@ class AppWindow(QWidget):
         self.video_gen_tab = VideoGenWidget()
         # 【新增】gpt-image-2 专用生图/编辑 Tab（站点可切 new.aigc2d / autodl，独立于全局 API 类型）
         self.gpt_image2_tab = GptImage2Widget()
+        self.official_image_tab = OfficialImageWidget(CONFIG_IMAGE_FILE, lambda: self.styles_data)
+        self.official_image_tab.settings_requested.connect(self._open_official_image_settings)
         self.video_gen_tab = VideoGenWidget()
         self.booru_tag_generator_tab = BooruTagGeneratorWidget()
         self.fashion_collector_tab = FashionCollectorWidget(project_root=BASE_DIR)
@@ -480,6 +483,7 @@ class AppWindow(QWidget):
         self.generation_tabs.addTab(self.diff_cg_tab, "差分CG生成")
         # 【新增】gpt-image-2 生图/编辑（站点下拉: new.aigc2d / autodl）
         self.generation_tabs.addTab(self.gpt_image2_tab, "gpt-image-2 生图/编辑")
+        self.generation_tabs.addTab(self.official_image_tab, "官方接口生图")
 
         # 【新增】视频生成 大Tab(顶层)
         self.video_root_tab = QWidget()
@@ -853,6 +857,8 @@ class AppWindow(QWidget):
         self.config_tabs.addTab(tab_text, "文本分析 API")
         self.config_tabs.addTab(tab_text_nsfw, "文本分析（NSFW）")
         self.config_tabs.addTab(tab_image, "图片生成 API")
+        self.official_image_settings = OfficialImageSettings(CONFIG_IMAGE_FILE)
+        self.config_tabs.addTab(self.official_image_settings, "官方接口")
         from utils.gpt_workflow_widget import GptWorkflowControls
         tab_gpt = QWidget()
         gpt_settings_layout = QVBoxLayout(tab_gpt)
@@ -911,6 +917,11 @@ class AppWindow(QWidget):
                 widget.setToolTip(f"由环境变量提供（{example}），此处只读；改 .env 后重启生效" if locked else "")
             except Exception:  # noqa: BLE001
                 pass
+
+    def _open_official_image_settings(self, provider):
+        self.main_tabs.setCurrentWidget(self.settings_root_tab)
+        self.config_tabs.setCurrentWidget(self.official_image_settings)
+        self.official_image_settings.select_provider(provider)
 
     def get_img_config(self):
         """图片 API 配置（注入给各分析/生图 Tab）：key 走统一解析，环境变量优先于输入框。
@@ -1575,6 +1586,8 @@ class AppWindow(QWidget):
             self.single_gen_debug_tab.update_styles(keys)
             if self.last_used_style in keys:
                 self.single_gen_debug_tab.main_style_combo.setCurrentText(self.last_used_style)
+        if hasattr(self, "official_image_tab"):
+            self.official_image_tab.update_styles(keys)
         if hasattr(self, 'sd_workflow_tab'):
             self.sd_workflow_tab.update_styles(keys, self.last_used_style)
 

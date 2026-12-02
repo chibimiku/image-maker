@@ -30,11 +30,12 @@ for name, entry in local.items():
         continue
     for field in ("prompt_gpt", "prompt_gemini", "prompt_compressed", "ref_image", "prompt", "repaint_clauses",
                   "enabled", "skip_quality_refine", "skip_identity_refine", "face_hair_refine", "generation_clauses",
+                  "generation_rendering_clauses",
                   "identity_correction_clauses", "post_adjustment", "motif_clauses", "motif_enabled",
                   "repaint_reference_mode", "skip_repaint", "gemini_content_field",
                   "gemini_surface_clauses", "gemini_priority_profile", "reference_content_exclusions",
                   "proportion_clauses", "reference_details_enabled", "reference_detail_crops",
-                  "face_quality_boost"):
+                  "face_quality_boost", "seedream_generation"):
         value = entry.get(field)
         if value is not None and target.get(field) != value:
             target[field] = value

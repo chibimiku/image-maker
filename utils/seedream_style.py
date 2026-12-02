@@ -1,0 +1,91 @@
+"""Seedream's numbered image roles for style-led illustration."""
+
+from pathlib import Path
+
+from utils.style_gpt import style_prompt_gpt
+from utils.style_reference import detail_reference_paths
+from utils.styles import is_wardrobe_style, normalize_style_entry, style_enabled, style_motif_prompt
+
+
+_DETAIL_ROLES = {
+    "face_eyes": "face and eyes (grayscale): approximate eyelid curve, iris proportions and highlight placement",
+    "hair": "hair rendering (grayscale): broad fringe rhythm, strand grouping and edge taper",
+    "material": "surface rendering: texture, shading and reflected light",
+}
+_EXPANDED_FACE_ROLE = (
+    "face and eyes (grayscale): copy the drawing treatment of the upper-lid curvature and taper, "
+    "outer and inner corners, lower-lid weight, iris proportions and internal light/dark pattern, "
+    "catchlight shapes, nose and mouth simplification, blush edges, and the layering of fringe strands"
+)
+_FULL_REFERENCE_ROLE = "overall painting method, edge handling and light treatment"
+_EXPANDED_FULL_ROLE = (
+    "overall painting method: line weight and edge hierarchy, shape of hair highlights, "
+    "separation of lit and shadow planes, colour layering, and fabric or paper treatment"
+)
+_EXPANDED_DRAWING_GUIDE = (
+    "Carry the references' drawing treatment through the complete scene. Use their eye rendering and facial "
+    "simplification, group the existing hairstyle into locks with the reference's stroke rhythm and edge softness, "
+    "and paint cloth with the reference's level of texture and light transmission. Keep every explicit feature "
+    "and action from the requested scene. Use the style's contrast and reflected light within those local colours."
+)
+
+
+def build_seedream_style_request(styles, style_name, content, content_images):
+    """Borrow drawing treatment while maintaining the subject's design."""
+    entry = styles.get(style_name)
+    if entry is None or not style_enabled(styles, style_name) or is_wardrobe_style(style_name, entry):
+        raise ValueError(f"Seedream 只能选择已启用的画风预设：{style_name}")
+    normalized = normalize_style_entry(entry)
+    style_text = style_prompt_gpt(styles, style_name) or normalized["prompt_compressed"] or normalized["prompt"]
+    motif = style_motif_prompt(styles, style_name)
+    images = list(content_images)
+    reference = normalized["ref_image"]
+    if not reference:
+        return "\n\n".join(filter(None, (content, style_text, motif))), images
+    if not Path(reference).is_file():
+        raise ValueError(f"Seedream 画风全图不存在：{reference}")
+
+    details = detail_reference_paths(entry, reference, grayscale_roles=("face_eyes", "hair"))
+    content_count = len(images)
+    profile = entry.get("seedream_generation") if isinstance(entry, dict) else None
+    expanded = not content_count and isinstance(profile, dict) and profile.get("expanded_reference_scope") is True
+    roles = [
+        f"Image {index}: content reference. Use it as assigned by the request."
+        for index in range(1, content_count + 1)
+    ]
+    for detail in details:
+        images.append(detail["path"])
+        role = detail["role"]
+        treatment = _EXPANDED_FACE_ROLE if expanded and role == "face_eyes" else _DETAIL_ROLES[role]
+        roles.append(f"Image {len(images)}: {treatment}.")
+    images.append(reference)
+    full_treatment = _EXPANDED_FULL_ROLE if expanded else _FULL_REFERENCE_ROLE
+    roles.append(f"Image {len(images)}: {full_treatment}.")
+
+    if content_count:
+        design_rule = (
+            "Preserve the content image's character identity, facial features, hair and eye colours, "
+            "and the number, position and kind of ponytails, braids or buns unless the request changes them. "
+            "Use the style images for the drawing and painting treatment."
+        )
+    else:
+        design_rule = (
+            "Build the character from the requested scene. Keep its hair and eye colours, hair length, "
+            "and the number, position and kind of ponytails, braids or buns wherever specified. "
+            "For unspecified colours and tied-hair arrangements, make independent choices appropriate "
+            "to the scene. The style may guide the approximate face and eye contours, soft or sharp "
+            "eye corners, bangs, hair volume and strand shapes. Treat these as choices of drawing style."
+        )
+    identity_guard = (
+        "Character design comes from the content. Do not transfer the style character's hair or eye colours, "
+        "ponytail or braid arrangement, headwear, hair accessories, ears or facial identity. "
+        "Transfer how outlines, highlights and shadows are drawn in the character's own colours."
+    )
+    rendering = (entry.get("generation_rendering_clauses") or []) if isinstance(entry, dict) else []
+    guide = "\n".join(str(clause).strip() for clause in rendering if str(clause).strip())
+    drawing_guide = _EXPANDED_DRAWING_GUIDE if expanded else ""
+    rendering_prompt = str(profile.get("rendering_prompt") or "").strip() if expanded else ""
+    return "\n\n".join(filter(None, (
+        "\n".join(roles), design_rule, style_text, guide, motif, drawing_guide, rendering_prompt,
+        f"Requested scene:\n{content}", identity_guard,
+    ))), images

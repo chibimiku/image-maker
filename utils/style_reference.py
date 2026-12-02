@@ -13,7 +13,7 @@ def file_hash(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def detail_reference_paths(entry, reference, cache_dir=None):
+def detail_reference_paths(entry, reference, cache_dir=None, *, grayscale_roles=()):
     """Never guess a face location. Coordinates are relative to EXIF-oriented pixels.
 
     Disabled entries do no IO. Stale/invalid enabled regions fail before dispatch.
@@ -52,13 +52,18 @@ def detail_reference_paths(entry, reference, cache_dir=None):
         box = tuple(round(v * (w if i % 2 == 0 else h)) for i, v in enumerate(spec["box"]))
         if box[2] - box[0] < 32 or box[3] - box[1] < 32:
             raise ValueError("局部画风参考过小（至少32×32原始像素）")
-        key = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
+        grayscale = spec["role"] in grayscale_roles
+        cache_spec = {**spec, "grayscale": True} if grayscale else spec
+        key = hashlib.sha256(json.dumps(cache_spec, sort_keys=True).encode()).hexdigest()
         path = root / (key + ".png")
         root.mkdir(parents=True, exist_ok=True)
         # Rebuild deterministically: never trust an externally edited cached crop.
         import io
         buffer = io.BytesIO()
-        image.crop(box).save(buffer, format="PNG")
+        crop = image.crop(box)
+        if grayscale:
+            crop = crop.convert("L").convert("RGB")
+        crop.save(buffer, format="PNG")
         data = buffer.getvalue()
         if not path.exists() or path.read_bytes() != data:
             import os

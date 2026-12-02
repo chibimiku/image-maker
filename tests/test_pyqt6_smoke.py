@@ -591,6 +591,52 @@ def test_app_window_startup_keeps_saved_style(qapp):
     )
 
 
+def test_app_official_generation_tab_uses_saved_seedream_settings(qapp, monkeypatch, tmp_path):
+    import base64
+    from types import SimpleNamespace
+
+    from PyQt6.QtCore import QEventLoop, QTimer
+    from modules.others import official_image_api as official
+
+    app_module = load_module("app_module_official_image", "app.py", block_onnxruntime=True)
+    window = app_module.AppWindow()
+    widget = window.official_image_tab
+    widget.provider.setCurrentIndex(widget.provider.findData(official.SEEDREAM))
+    widget.settings_requested.emit(official.SEEDREAM)
+    assert window.main_tabs.currentWidget() is window.settings_root_tab
+    assert window.config_tabs.tabText(window.config_tabs.currentIndex()) == "官方接口"
+    settings_widget = window.official_image_settings
+    assert settings_widget.currentWidget() is settings_widget.pages[official.SEEDREAM]
+
+    config = tmp_path / "config.json"
+    seedream_config = {"api_key": "stub", "size": "1248x1664", "response_format": "b64_json"}
+    official.save_official_settings(official.SEEDREAM, config, seedream_config)
+    widget.config_path = config
+    example = Path(create_png(tmp_path / "result.png")).read_bytes()
+    response = {"data": [{"b64_json": base64.b64encode(example).decode("ascii")}]}
+    calls = []
+
+    def post(url, **kwargs):
+        calls.append((url, kwargs["json"]))
+        return SimpleNamespace(status_code=200, json=lambda: response)
+
+    monkeypatch.setattr(official.api, "http_post", post)
+    monkeypatch.setattr(official.api, "resolve_save_dir", lambda *args: str(tmp_path))
+    widget.prompt.setPlainText("An adult walking beside a lake.")
+    widget.generate.click()
+    loop = QEventLoop()
+    widget._worker.finished.connect(loop.quit)
+    QTimer.singleShot(5000, loop.quit)
+    loop.exec()
+
+    assert widget._worker is None
+    assert calls[0][0] == official.DEFAULTS[official.SEEDREAM]["base_url"] + "/images/generations"
+    assert calls[0][1]["size"] == "1248x1664"
+    assert widget.files.count() == 1
+    assert Path(widget.files.currentData()).read_bytes() == example
+    window.close()
+
+
 def test_sd_workflow_style_combo_shares_main_style_state(qapp):
     app_module = load_module("app_module_sd_style_sync", "app.py", block_onnxruntime=True)
     window = app_module.AppWindow()
