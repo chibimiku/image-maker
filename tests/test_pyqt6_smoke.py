@@ -591,17 +591,36 @@ def test_app_window_startup_keeps_saved_style(qapp):
     )
 
 
-def test_app_official_generation_tab_uses_saved_seedream_settings(qapp, monkeypatch, tmp_path):
+@pytest.mark.parametrize(("style_images", "editing"), [(True, False), (True, True), (False, False)])
+def test_app_official_generation_tab_uses_saved_seedream_settings(qapp, monkeypatch, tmp_path, style_images, editing):
     import base64
     from types import SimpleNamespace
 
     from PyQt6.QtCore import QEventLoop, QTimer
     from modules.others import official_image_api as official
+    from utils.style_reference import file_hash
 
     app_module = load_module("app_module_official_image", "app.py", block_onnxruntime=True)
+    reference = tmp_path / "style.png"
+    Image.new("RGB", (96, 96), (255, 0, 0)).save(reference)
+    styles_file = tmp_path / "config-styles.json"
+    styles_file.write_text(json.dumps({"lake-ink": {
+        "enabled": True, "ref_image": str(reference), "prompt_gpt": "Shared style fallback.",
+        "reference_details_enabled": True,
+        "reference_detail_crops": [{"role": "face_eyes", "box": [0, 0, 0.5, 0.5],
+                                    "source_sha256": file_hash(reference)}],
+        "seedream_generation": {
+            "style_prompt": "Use Seedream ink and blue wash.",
+            "surface_rendering_prompt": "Paint satin with narrow reflections.",
+            "style_images_enabled": style_images,
+        },
+    }}), encoding="utf-8")
+    monkeypatch.setattr(app_module, "CONFIG_STYLES_FILE", str(styles_file))
     window = app_module.AppWindow()
     widget = window.official_image_tab
     widget.provider.setCurrentIndex(widget.provider.findData(official.SEEDREAM))
+    widget.style.setCurrentIndex(widget.style.findData("lake-ink"))
+    assert widget.style.currentData() == "lake-ink"
     widget.settings_requested.emit(official.SEEDREAM)
     assert window.main_tabs.currentWidget() is window.settings_root_tab
     assert window.config_tabs.tabText(window.config_tabs.currentIndex()) == "官方接口"
@@ -622,7 +641,13 @@ def test_app_official_generation_tab_uses_saved_seedream_settings(qapp, monkeypa
 
     monkeypatch.setattr(official.api, "http_post", post)
     monkeypatch.setattr(official.api, "resolve_save_dir", lambda *args: str(tmp_path))
-    widget.prompt.setPlainText("An adult walking beside a lake.")
+    scene = "An adult walking beside a lake."
+    if editing:
+        content = tmp_path / "content.png"
+        Image.new("RGB", (96, 96), (0, 255, 0)).save(content)
+        widget.references.add_paths([str(content)])
+        scene = "Change the coat colour in the first image."
+    widget.prompt.setPlainText(scene)
     widget.generate.click()
     loop = QEventLoop()
     widget._worker.finished.connect(loop.quit)
@@ -633,6 +658,29 @@ def test_app_official_generation_tab_uses_saved_seedream_settings(qapp, monkeypa
     assert calls[0][0] == official.DEFAULTS[official.SEEDREAM]["base_url"] + "/images/generations"
     assert calls[0][1]["size"] == "1248x1664"
     assert calls[0][1]["watermark"] is False
+    payload = calls[0][1]
+    assert scene in payload["prompt"]
+    assert "Use Seedream ink and blue wash." in payload["prompt"]
+    assert "Paint satin with narrow reflections." in payload["prompt"]
+    assert "Shared style fallback." not in payload["prompt"]
+    if style_images:
+        from io import BytesIO
+
+        encoded = payload["image"]
+        assert len(encoded) == 2 + editing
+        attachments = [base64.b64decode(item.split(",", 1)[1]) for item in encoded]
+        assert attachments[-1] == reference.read_bytes()
+        assert f"Image {1 + editing}: face and eyes (grayscale)" in payload["prompt"]
+        assert f"Image {2 + editing}: overall painting method" in payload["prompt"]
+        with Image.open(BytesIO(attachments[-2])) as crop:
+            assert crop.size == (48, 48)
+            r, g, b = crop.getpixel((0, 0))
+            assert r == g == b
+        if editing:
+            assert attachments[0] == content.read_bytes()
+            assert "Image 1: content reference." in payload["prompt"]
+    else:
+        assert "image" not in payload
     assert widget.files.count() == 1
     assert Path(widget.files.currentData()).read_bytes() == example
     window.close()

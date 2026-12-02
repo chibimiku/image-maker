@@ -7,6 +7,7 @@ from utils.style_reference import detail_reference_paths
 from utils.styles import is_wardrobe_style, motif_prompt_from_clauses, normalize_style_entry, style_enabled, style_motif_prompt
 
 
+_PROJECT_ROOT = Path(__file__).resolve().parents[1]
 _DETAIL_ROLES = {
     "face_eyes": "face and eyes (grayscale): approximate eyelid curve, iris proportions and highlight placement",
     "hair": "hair rendering (grayscale): broad fringe rhythm, strand grouping and edge taper",
@@ -75,6 +76,7 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     reference = normalized["ref_image"]
     if not reference:
         return "\n\n".join(filter(None, (content, style_text, motif, surface_guide, default_guide))), images
+    reference = str(_PROJECT_ROOT / reference)
     if not Path(reference).is_file():
         raise ValueError(f"Seedream 画风全图不存在：{reference}")
 

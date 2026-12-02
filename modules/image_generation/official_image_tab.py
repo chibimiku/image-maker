@@ -51,8 +51,9 @@ FIELDS = {
 NOTES = {
     official.MINIMAX: "最多 16 张参考图。带图时启用编辑接口与提示词增强。压缩质量用于 JPEG / WebP。",
     official.MOSS: "纯文生图。每次 1 张 PNG，结果通过 URL 返回。选画风时使用文字画风。",
-    official.SEEDREAM: ("每次 1 张，支持最多 10 张参考图。透明背景使用 PNG。"
-                        "画风参考用于眼线、刘海和发束画法。发瞳色、扎发结构由正文或人物素材决定。"),
+    official.SEEDREAM: ("每次 1 张，最多 10 张参考图，透明背景使用 PNG。"
+                        "选择画风会自动使用预设提示词和可用的画风参考图。"
+                        "素材图用于人物或场景，编辑时请把完整底图放在第一张。"),
 }
 
 
@@ -191,6 +192,7 @@ class OfficialImageWidget(QWidget):
         editor = QWidget()
         inputs = QVBoxLayout(editor)
         self.style = QComboBox()
+        self.style.setAccessibleName("艺术风格")
         inputs.addWidget(self.style)
         self.prompt = QPlainTextEdit()
         self.prompt.setPlaceholderText("描述要生成的画面，或说明要如何修改第一张素材图。")
@@ -252,19 +254,21 @@ class OfficialImageWidget(QWidget):
         if self._worker is not None:
             return
         provider = self.provider.currentData()
+        style = self.style.currentData()
         try:
             config = official.load_official_settings(provider, self.config_path, resolve_key=True)
             paths = self.references.paths() if official.REFERENCE_LIMITS[provider] else []
             prompt, images = official.prepare_official_prompt(
-                provider, self.prompt.toPlainText(), paths, self.get_styles() or {}, self.style.currentData())
+                provider, self.prompt.toPlainText(), paths, self.get_styles() or {}, style)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "官方接口", str(exc))
             return
         self.generate.setEnabled(False)
         self.provider.setEnabled(False)
-        self.status.setText(f"正在请求 {official.LABELS[provider]} · {len(images)} 张参考图")
+        request_label = f"{style or '不附加画风'} · {len(images)} 张参考图"
+        self.status.setText(f"正在请求 {official.LABELS[provider]} · {request_label}")
         self._worker = OfficialImageWorker(provider, config, prompt, images, self)
-        self._worker.log.connect(self.status.setText)
+        self._worker.log.connect(lambda message: self.status.setText(f"{message} · {request_label}"))
         self._worker.error.connect(self._show_error)
         self._worker.result.connect(self._show_results)
         self._worker.finished.connect(self._finish)

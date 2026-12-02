@@ -2,10 +2,11 @@
 
 ## 在本目录请求 Seedream 画图或编辑
 
-- 使用 `modules.others.official_image_api` 的 `load_official_settings(SEEDREAM, "conf/config.json", resolve_key=True)` 读取本机官方通道设置，调用 `prepare_official_prompt` 和 `generate_official_image`，并交付返回的完整图。采用整图编辑时，第一张输入图是完整底图。
-- App 与 Agent 的 Seedream 请求默认发送 JSON 布尔值 `"watermark": false`。Agent 使用临时脚本或直接调用接口时也显式设置此值，用户当次明确要求水印时才启用。
-- 用 `seedream_generation.surface_rendering_prompt` 记录画风参考中可见的布料厚薄、褶皱、缝线、饰边和配饰反光。按正文保留具体款式、材质、首饰和穿戴状态。预设指定 `style_images_enabled: false` 时，走 Seedream 专用文字画风，用户提供的内容素材仍按原顺序传入。
-- 画风细节以本预设的整图和灰度头部特写为准。用 `seedream_generation.eye_rendering_prompt` 把上眼线、下眼缘、虹膜层次和高光特征绑定到 `face_eyes` 裁片。只描述片中看得清的部分，闭眼、遮挡和侧脸按正文决定睁闭与视线。发束、色层和材质写入 `rendering_prompt`。可选装饰的画法写入 `motif_rendering_prompt`，仅在有装饰词汇且正文允许时应用。Seedream 文生图可用该预设内的 `motif_clauses` 指定专用词汇。已指定的发色、瞳色、发型、年龄比例和构图由正文决定。
+- 用户要求用 Seedream 按某个画风生成图片时，从仓库根目录实际执行 `./.venv/Scripts/python.exe tools/seedream_gen.py --style "<已启用的预设名>" --prompt "<本次场景>"`，以返回 JSON 中的 `saved_files` 交付完整图片。用 `--list-styles` 查预设键名，例如 `sakura-shiori-crystal`、`satou_kuuki-style-v2`、`sheya-style`。预览请求时加 `--dry-run`，核对 `prompt` 和按顺序排列的 `reference_images`，然后执行正式请求。
+- 该入口与 App「生图 → 官方接口生图 → Seedream 5.5（火山方舟）」共用 `prepare_official_prompt` 和 `generate_official_image`。两者使用 `conf/config.json` 官方通道配置和 `conf/config-styles.json` 当前画风预设。App 要在「官方接口生图」这一页选预设。其他页面的艺术风格下拉框属于各自的工作流。请把场景放进 `--prompt`，将预设名传给 `--style`。
+- 有可用参考时，组装器自动同时发送文字画风和图片，并明确编号与分工。附件顺序为用户素材 → 已启用的画风细节裁片（`face_eyes` / `hair` 用灰度）→ 预设的画风全图。编辑用可重复的 `--image`，第一张传完整底图。预设 `seedream_generation.style_images_enabled: false` 时，如 Satou Kuuki，使用专用文字画风并保留用户的素材附件。全图丢失或裁片校验失败时，按报错修复对应预设再运行。
+- 画风文本优先用 `seedream_generation.style_prompt`，纯文字预设可用 `text_style_prompt`。组装器会根据场景带入预设的衣料与配饰、眼形和高光、光色、可选装饰等专用条款。正文明确主体、构图、姿势、发瞳色、扎发结构、服装与穿戴状态。文生图时，`default_design_prompt` 只补正文未指定的细节，例如 Sakura Shiori Crystal 的透明礼鞋。带素材时素材与正文决定现有设计和编辑范围。
+- `--size` 可覆盖 App 保存的尺寸。Agent 请求默认发送 JSON 布尔值 `"watermark": false`，用户本次明确要求才加 `--watermark`；App 由「设置 → 官方接口」的水印选项控制。凭据由本机配置或 `ARK_API_KEY` 读取。
 
 ## 在本目录请求 GPT 画图或编辑
 
