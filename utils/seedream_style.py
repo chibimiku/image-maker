@@ -1,5 +1,7 @@
 """Seedream's numbered image roles for style-led illustration."""
 
+from functools import lru_cache
+import json
 from pathlib import Path
 
 from utils.style_gpt import style_prompt_gpt
@@ -8,6 +10,7 @@ from utils.styles import is_wardrobe_style, motif_prompt_from_clauses, normalize
 
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
+_PORTRAIT_PROFILES = _PROJECT_ROOT / "prompts/seedream/portrait-rendering.json"
 _DETAIL_ROLES = {
     "face_eyes": "face and eyes (grayscale): approximate eyelid curve, iris proportions and highlight placement",
     "hair": "hair rendering (grayscale): broad fringe rhythm, strand grouping and edge taper",
@@ -30,12 +33,55 @@ _EXPANDED_DRAWING_GUIDE = (
     "features, hairstyle, colours, outfit, pose, framing and setting. When the request specifies hair around "
     "the face or excludes decoration, follow that direction. Use the style's lighting within local colours."
 )
+_SCENE_RENDERING_GUIDE = (
+    "The scene brief defines the subjects, pose, framing, setting, objects and their colours. "
+    "The style reference and preset define how to paint everything, including the far background. "
+    "Translate descriptive camera terms into the preset's treatment of spatial depth, focal contrast and edges. "
+    "Keep the requested scene recognizable within that treatment. Follow any explicit instruction to retain "
+    "a particular optical effect or composition."
+)
+_CANVAS_GUIDE = (
+    "Use Image {index} as the painting canvas for the new scene. Carry over its visual construction: the balance "
+    "of broad light and dark masses, line weight and edge changes, surface texture, and the rhythm of detail "
+    "and open areas. Paint the requested subject and setting together in that treatment. Adapt it to the "
+    "requested framing, pose and placement. Take the people, props and scenery from the brief, and keep its "
+    "character designs and local colours."
+)
+_PORTRAIT_SCOPE = (
+    "Apply these drawing choices only to faces, eyes and skin that are visible in the requested scene. "
+    "Keep each subject's specified complexion, iris colour, age, expression, gaze and head angle. "
+    "Use the preset's skin values and colour relationships within the specified complexion. "
+    "Keep occluded or closed eyes as requested."
+)
 _SURFACE_SCOPE = (
     "Use these clothing and accessory cues on the items already specified or visible: how folds, seams, "
     "layered edges, textile grain and reflections are depicted. Keep the garment cut, materials, colours, "
     "coverage, layers and accessory count or placement from the request or assigned content image. "
     "Apply ornament treatment to existing decoration. Follow explicit requests to change any of these."
 )
+
+
+@lru_cache(maxsize=1)
+def _portrait_profiles():
+    return json.loads(_PORTRAIT_PROFILES.read_text(encoding="utf-8"))
+
+
+def _portrait_guide(profile, defaults, has_reference):
+    skin = profile.get("skin_rendering_prompt") or defaults.get("skin")
+    eyes = profile.get("portrait_eye_prompt") or defaults.get("eyes") or profile.get("eye_rendering_prompt")
+    if not (skin or eyes or has_reference):
+        return ""
+    lines = [_PORTRAIT_SCOPE]
+    if skin:
+        lines.append(f"Skin painting: {skin}")
+    if eyes:
+        lines.append(f"Eye painting: {eyes}")
+    if has_reference:
+        lines.append(
+            "Use the full reference for skin illumination, coloured transitions and facial simplification, "
+            "and any face crop for eyelid and iris brushwork. Keep the requested subject's features and local colours."
+        )
+    return "\n".join(lines)
 
 
 def build_seedream_style_request(styles, style_name, content, content_images):
@@ -64,18 +110,21 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     surface_guide = f"Clothing and accessory rendering: {surface} {_SURFACE_SCOPE}" if surface else ""
     if images and surface_guide:
         surface_guide += " For an edit, apply the style treatment only to clothing or accessories the request asks to change."
-    if profile.get("style_images_enabled") is False:
+    use_style_images = profile.get("style_images_enabled") is not False
+    reference = normalized["ref_image"] if use_style_images else ""
+    defaults = _portrait_profiles().get(style_name, {}) if not images else {}
+    portrait = _portrait_guide(profile, defaults, bool(reference)) if not images else ""
+    if not use_style_images:
         text_style = str(profile.get("text_style_prompt") or "").strip() or style_text
         content_roles = "\n".join(
             f"Image {index}: content reference. Use it as assigned by the request."
             for index in range(1, len(images) + 1)
         )
         return "\n\n".join(filter(None, (
-            content_roles, text_style, motif, surface_guide, default_guide, f"Requested scene:\n{content}",
+            content_roles, text_style, motif, surface_guide, default_guide, f"Requested scene:\n{content}", portrait,
         ))), images
-    reference = normalized["ref_image"]
     if not reference:
-        return "\n\n".join(filter(None, (content, style_text, motif, surface_guide, default_guide))), images
+        return "\n\n".join(filter(None, (content, style_text, motif, surface_guide, default_guide, portrait))), images
     reference = str(_PROJECT_ROOT / reference)
     if not Path(reference).is_file():
         raise ValueError(f"Seedream 画风全图不存在：{reference}")
@@ -83,7 +132,6 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     details = detail_reference_paths(entry, reference, grayscale_roles=("face_eyes", "hair"))
     content_count = len(images)
     expanded = not content_count and profile.get("expanded_reference_scope") is True
-    eye_rendering = str(profile.get("eye_rendering_prompt") or "").strip() if expanded else ""
     roles = [
         f"Image {index}: content reference. Use it as assigned by the request."
         for index in range(1, content_count + 1)
@@ -93,9 +141,10 @@ def build_seedream_style_request(styles, style_name, content, content_images):
         role = detail["role"]
         treatment = _EXPANDED_FACE_ROLE if expanded and role == "face_eyes" else _DETAIL_ROLES[role]
         detail_role = f"Image {len(images)}: {treatment}."
-        if role == "face_eyes" and eye_rendering:
+        if role == "face_eyes" and not content_count:
             detail_role += (
-                f" Eye drawing from this crop: {eye_rendering} "
+                " Eye drawing from this crop: use the eyelid sweep, lash spacing, "
+                "iris value pattern and catchlight shape and scale. "
                 "Use the requested iris colour, gaze, expression and eye opening. "
                 "Treat a hidden, foreshortened or closed eye as limited evidence."
             )
@@ -108,6 +157,7 @@ def build_seedream_style_request(styles, style_name, content, content_images):
             "and ornament linework"
         )
     roles.append(f"Image {len(images)}: {full_treatment}.")
+    canvas = _CANVAS_GUIDE.format(index=len(images)) if not content_count else ""
 
     if content_count:
         design_rule = (
@@ -133,8 +183,14 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     drawing_guide = _EXPANDED_DRAWING_GUIDE if expanded else ""
     rendering_prompt = str(profile.get("rendering_prompt") or "").strip() if expanded else ""
     motif_rendering = str(profile.get("motif_rendering_prompt") or "").strip() if expanded and motif else ""
+    scene_rendering = ""
+    if not content_count:
+        scene_rendering = _SCENE_RENDERING_GUIDE
+        scene_style = str(profile.get("scene_rendering_prompt") or defaults.get("scene") or "").strip()
+        if scene_style:
+            scene_rendering += f"\nScene painting in this preset: {scene_style}"
     return "\n\n".join(filter(None, (
-        "\n".join(roles), design_rule, style_text, guide, motif, drawing_guide, rendering_prompt, motif_rendering,
+        "\n".join(roles), canvas, design_rule, style_text, guide, motif, drawing_guide, rendering_prompt, motif_rendering,
         surface_guide, default_guide,
-        f"Requested scene:\n{content}", identity_guard,
+        f"Requested scene:\n{content}", scene_rendering, portrait, identity_guard,
     ))), images

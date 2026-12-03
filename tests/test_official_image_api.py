@@ -78,6 +78,8 @@ def test_seedream_edit_preserves_three_references_and_wires_only_ark_fields(monk
     assert images[-1] == str(reference)
     assert "Image 2: face and eyes (grayscale):" in prompt
     assert "Preserve the content image's character identity" in prompt
+    assert "as the painting canvas" not in prompt
+    assert "Skin painting:" not in prompt and "Eye painting:" not in prompt
     assert "Jewel irises." not in prompt
     assert "iris proportions and highlight placement." in prompt
     assert "Draw fine stitched edges." in prompt
@@ -107,6 +109,8 @@ def test_seedream_style_keeps_character_design_separate_from_grayscale_face_refe
     assert len(images) == 2
     assert "Image 1: face and eyes (grayscale):" in prompt
     assert "Image 2: overall painting method, edge handling and light treatment." in prompt
+    assert "Use Image 2 as the painting canvas" in prompt
+    assert "Keep each subject's specified complexion, iris colour" in prompt
     assert "make independent choices" in prompt
     assert "the number, position and kind of ponytails, braids or buns wherever specified" in prompt
     assert text in prompt
@@ -129,6 +133,7 @@ def test_seedream_style_keeps_character_design_separate_from_grayscale_face_refe
     assert "Image 2: overall painting method: line weight and edge hierarchy" in expanded
     assert expanded.index("Image 1: face and eyes") < expanded.index("Eye drawing from this crop:") < expanded.index("Image 2:")
     assert "Draw a thin arc with one crisp catchlight." in expanded
+    assert "Eye painting: Draw a thin arc with one crisp catchlight." in expanded
     assert "Use the requested iris colour, gaze, expression and eye opening." in expanded
     text_only_crop, _ = official.prepare_official_prompt(
         official.SEEDREAM, text, [], {"ink": {**style, "reference_details_enabled": False}}, "ink")
@@ -166,6 +171,7 @@ def test_seedream_text_style_skips_preset_images_and_keeps_user_content(tmp_path
     bottom.write_bytes(_png())
     entry = {"ref_image": str(tmp_path / "absent.png"), "prompt_gpt": "Shared rendering.",
              "seedream_generation": {"style_images_enabled": False, "text_style_prompt": "Deep plum shadows.",
+                                     "skin_rendering_prompt": "Use broad warm facial planes.",
                                      "surface_rendering_prompt": "Local gloss on specified leather."}}
     style = {"test": entry}
     text = "Change the light around the adult in Image 1."
@@ -174,8 +180,31 @@ def test_seedream_text_style_skips_preset_images_and_keeps_user_content(tmp_path
     assert "Image 1: content reference" in prompt
     assert "Deep plum shadows." in prompt and "Local gloss on specified leather." in prompt
     assert "Shared rendering." not in prompt and "Image 2:" not in prompt
-    _, empty = official.prepare_official_prompt(official.SEEDREAM, "Paint a new dress.", [], style, "test")
+    assert "Skin painting:" not in prompt
+    generated, empty = official.prepare_official_prompt(official.SEEDREAM, "Paint a new dress.", [], style, "test")
     assert empty == []
+    assert "Skin painting: Use broad warm facial planes." in generated
+    assert "as the painting canvas" not in generated
+
+
+def test_seedream_bundled_portrait_profile_can_be_overridden(tmp_path):
+    reference = tmp_path / "style.png"
+    reference.write_bytes(_png())
+    name = "say-hana-v4"
+    entry = {"ref_image": str(reference)}
+    scene = "A portrait beside a window."
+    prompt, images = official.prepare_official_prompt(official.SEEDREAM, scene, [], {name: entry}, name)
+    assert images == [str(reference)]
+    assert "Use Image 1 as the painting canvas" in prompt
+    assert "painted porcelain" in prompt and "olive-brown upper-lid" in prompt
+    entry["seedream_generation"] = {
+        "skin_rendering_prompt": "Soft local pink shading.",
+        "portrait_eye_prompt": "One dark arc and one small glint.",
+    }
+    override, _ = official.prepare_official_prompt(official.SEEDREAM, scene, [], {name: entry}, name)
+    assert "Skin painting: Soft local pink shading." in override
+    assert "Eye painting: One dark arc and one small glint." in override
+    assert "painted porcelain" not in override and "olive-brown upper-lid" not in override
 
 
 def test_settings_are_saved_per_provider_and_keep_other_nodes(monkeypatch, tmp_path):

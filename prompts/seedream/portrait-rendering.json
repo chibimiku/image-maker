@@ -1,0 +1,112 @@
+{
+  "puracotte-style-v2": {
+    "skin": "Layer translucent peach and rose on cheek, nose and fingers, with pale lilac and blue reflected notes under the fringe and around the face. Leave small clear bright planes and cooler depth at overlaps. Use fine plum-tinted edges and soft transparent colour transitions.",
+    "eyes": "Use a finely tapered plum upper lid with separated lashes and a light lower edge. Build the iris in the requested hue with a darker translucent cap, several distinctly coloured luminous lower facets and a few unequal clear glints."
+  },
+  "tinkle-style": {
+    "skin": "Keep a clean luminous key plane with soft rose-lilac transitions, a narrow coloured rim and cool chromatic occlusion under the hair. Keep the face readable through nearby glow and reserve the strongest jewel-like reflections for the eyes and materials.",
+    "eyes": "Use a tall oval jewel iris framed by a broad arched upper lash band and a delicate open lower edge. Render a deep upper band, a bright faceted lower section and unequal crisp catches."
+  },
+  "fuzichoco-v2": {
+    "skin": "Lay down a quiet matte local skin plane with short warm cheek transitions and transparent blue-violet reflected shade. Use precise small facial marks against the layered colour and keep bright material reflections separate from the skin.",
+    "eyes": "Borrow the clearly tapered sweeping lash arc and fine secondary lid stroke. The sample is closed, so its iris pattern is unspecified; keep open eyes open when the scene calls for them."
+  },
+  "dall-e-v2": {
+    "skin": "Paint the requested complexion with softly rounded doll-like matte planes, soft cream-toned illumination and low-density rosy cheek glazing. Keep the nose and mouth small and the shadows shallow, with a small contact accent under the fringe.",
+    "eyes": "Use round doll-like irises with a fine dark rim, a broad curved upper lash, a gently luminous lower area, and several pinprick reflections of unequal size."
+  },
+  "satou_kuuki-style-v2": {
+    "skin": "Model the requested complexion in broad warm planes with concentrated cheek colour, deep plum turns away from the light and a narrow warm edge accent. Keep the lit facial plane clear against the darker surroundings.",
+    "eyes": "Use a swept upper lash wedge, a narrow lower opening for a relaxed gaze, and one or two sharp iridescent accents. Retain the requested expression and degree of opening."
+  },
+  "waterink-style": {
+    "skin": "Show the face and touching hand as light paper with a restrained diluted peach wash. Use a few soft gray or warm wash notes at the fringe, jaw and contact points. Let some skin edges fade into paper or wash and leave the broad planes quiet.",
+    "eyes": "Use the economical ink rhythm of the sample while keeping the requested head angle. Give each visible eye a short tapered upper ink mark and a light broken lower edge. Suggest the iris with a few diluted values and leave a tiny quiet opening of paper for reflected light.",
+    "scene": "Paint the setting on the same pale paper as the figure. Reduce distant objects to diluted gray washes and broken indications with quiet paper gaps between masses. Keep concentrated ink and local colour near the focus."
+  },
+  "iris-mix-style": {
+    "skin": "Use clean flat matte local skin fill, restrained warm blush strokes, a simple under-fringe shadow group and one or two tiny clear accents. Keep the geometry of the round head and compact shoulders when the requested framing and proportions permit.",
+    "eyes": "Use generous oval irises and a thick clean dark upper arc. In the requested iris hue, use simple flat value steps, a clear graphic star or diamond catchlight and one small secondary dot."
+  },
+  "noir-art-style": {
+    "skin": "Use a restrained blue-violet shadow plane with teal reflected edges and small warm light patches within the requested complexion. Keep the midtones visible, and use selective crisp accents within softer painted transitions.",
+    "eyes": "Use thin colored lids with a sharply tapered outer point, a deep central pupil, and a few restrained angular reflections; let middle iris values remain readable."
+  },
+  "shiratamaco-v2-style": {
+    "skin": "Use a smooth matte complexion with a broad gentle warm face light, soft peach cheek glazing and muted violet-brown turning planes. Keep the nose and mouth understated and let a few skin edges soften into nearby hair or shadow.",
+    "eyes": "Use a dark crescent over each visible iris and very soft lower contours. Let the iris brighten downward with one or two tiny soft reflections, leaving sclera highlights quieter."
+  },
+  "sheya-style": {
+    "skin": "Design the face and hand in clean, sharply separated colour planes. Use a cool clear key plane, restrained peach cheek colour, decisive blue-violet shade and a small angular nose light within the requested complexion.",
+    "eyes": "Use a narrow angular opening with a long upswept outer corner, a taut tapered upper-lash wedge and a fine lower edge. Add crisp lower-iris facets and tiny hard catchlights in the requested eye hue."
+  },
+  "say-hana-v4": {
+    "skin": "Keep the requested complexion luminous and matte like the reference's painted porcelain. Leave a broad clear face plane and limit shade beneath the bangs, jaw and contact points to small pink-beige shapes. Use dry peach-rose blush and confine the amber and olive cast to small reflected or occluded passages.",
+    "eyes": "Use open rounded almonds, a broad olive-brown upper-lid sweep with short tapered corners and separated lashes, and a faint incomplete lower lid. Give the requested iris a pale lower plane, a darker upper band, a compact pupil and one or two small irregular opaque light flecks.",
+    "scene": "Paint the setting as interlocking opaque mineral-pigment planes and rhythmic silhouettes. Set quiet warm paper beside deep olive structure lines and broken warm-pigment patches. Simplify distant shapes, group hair into broad masses with short dry highlights, and give cloth clean pigment shadows and fine lines at hems and overlaps."
+  },
+  "tid": {
+    "skin": "Use bright matte cel planes and brief soft transitions, a restrained peach cheek note, and thin warm line accents around the nose and jaw. Keep the key plane clear in the requested complexion and avoid deepening the face to match the background.",
+    "eyes": "Use delicately tapered lids with an open lower edge and a clean readable pupil inside the iris. Keep fine inner lines and only economical reflections."
+  },
+  "ajicoma": {
+    "skin": "Use a powdery matte complexion in pale soft value steps, with very fine sepia or warm-gray marks and a small quiet blush. Keep highlight areas diffused and paper-like while leaving the nose, mouth and contact edges legible.",
+    "eyes": "Draw softly rounded eyes with a fine warm upper arc, nearly absent lower line, muted oval iris and a few small clean glints. Keep the eye soft within powdery matte shading."
+  },
+  "inf-nikki-v1": {
+    "skin": "Model a clean game-rendered skin surface with softly separated facial planes, restrained natural cheek colour, delicate contact shade and small satin reflections. Keep soft dimensional bounce light and retain the requested complexion through the lighting.",
+    "eyes": "Use fine, separated lashes and a softly shaded lid over a realistically proportioned iris. Place precise small corneal highlights within a soft wet rim."
+  },
+  "noir-aiart": {
+    "skin": "Keep the facial planes cool and quietly shaded, with controlled cyan or violet reflected light and a few precise cold rim accents. Retain blue-black scene depth while separating the face from it with readable midtones.",
+    "eyes": "Keep the upper lash line thin and dark, the outer taper precise and the lower line mostly open. Light the iris with a few cold crisp specular chips inside the requested hue."
+  },
+  "goto-p": {
+    "skin": "Use warm cheek notes and translucent pale watercolor or wax-crayon transitions. Keep quiet paper-like lights across the face and the painted shape of the touching hand clear through the soft wash.",
+    "eyes": "Use an open round iris with a strong curved upper arc and a soft bright lower segment. Place a small cluster of layered glossy catches around an unobscured pupil."
+  },
+  "komori-hikki-style": {
+    "skin": "Paint a soft ivory-daylight key within the requested complexion, shaded with smoothly blended warm cheek and eyelid tones. Use low-contrast fabric-coloured bounce and fine painterly transitions rather than sharp glossy light bands.",
+    "eyes": "Use softly feathered lash edges and warm layered iris glaze; set several soft warm reflected points into the dark iris and keep the lower lid delicate."
+  },
+  "kishida-mel-style": {
+    "skin": "Use a natural muted complexion with a small soft cheek glow, delicate value gradients and restrained drawn marks. Keep the slight jaw and fringe shadows readable, with very few specular accents.",
+    "eyes": "Use simple deep rounded pupils and a clean upper arc with very few visible lash extensions. Minimize internal facets and keep any glints small and subdued."
+  },
+  "sakurapion-style": {
+    "skin": "Use a clean bright local face plane, clear warm cheek accents and a compact cool shadow beneath the fringe. Keep a crisp graphic separation where planes turn, with smooth controlled transitions within the lit skin.",
+    "eyes": "Use a controlled dark upper sweep with a fine point, crisp pupil and distinct small colored iris facets in the requested hue, with a clear bright lower segment."
+  },
+  "renian": {
+    "skin": "Give skin softly diffused pale peach and cool pearly reflected light. Preserve the complexion in the centre of the face, keep a small soft blush, and let the jaw and shoulder turn into quiet blue-violet shade.",
+    "eyes": "Use soft rounded dark upper marks and diffused pearly light along the lower iris. Keep iris contrast gentle, with tiny subdued catches."
+  },
+  "millon-knots": {
+    "skin": "Build quiet warm matte planes with an unbroken light cheek and small muted colour accents at the nose and mouth. Keep deeper shadows compact under overlaps and use delicate warm edges around the focal face.",
+    "eyes": "Draw a softly angular upper lid with a few separated sharp lash tips, fine lower edge and clear highlights placed sparingly within a shaded iris."
+  },
+  "taya_oco": {
+    "skin": "Use high-key transparent planes and pale pink-lilac reflected tints within the complexion. Keep narrow, readable local shade at the fringe, jaw and hand contacts and reserve fine coloured edges for those turns.",
+    "eyes": "Use narrow open eyes with a long sharply tapered upper contour, very light lower edge and a clean luminous iris held by fine linework."
+  },
+  "myc0t0xin": {
+    "skin": "Render skin as a smooth low-contrast matte plane with small warm nose and cheek glazes. Keep the translucent facial glow bounded by deliberate edges against the deep setting and avoid replacing all midtones with glare.",
+    "eyes": "Draw understated softly feathered lashes and large mist-softened irises. Use translucent low-contrast glazes and a few diffuse catches inside the requested hue."
+  },
+  "cccccanh": {
+    "skin": "Lay transparent wet-on-wet washes with strong clear paper light in the complexion and warm pigment pooling at lids, cheeks and some edges. Blend intermediate transitions into the adjacent pigment masses and reserve a few marks at focal contacts.",
+    "eyes": "Paint slightly irregular warm lash margins and broad wet-on-wet iris gradients with blurred transitions. Favor pigment pooling over sharp angular glints."
+  },
+  "clamp-sakura-chobits-original": {
+    "skin": "Keep broad paper-like local skin planes with very pale diffuse warmth, tiny drawn nose and mouth marks and light organic contours. Limit facial modeling and let the flat iris shapes carry the strongest face contrast.",
+    "eyes": "Use long curved upper strokes and a large calm flat-to-soft dark iris shape with an intentionally small light spot. Minimize internal facets and lower lid weight."
+  },
+  "sakura-shiori-crystal": {
+    "skin": "Paint skin as an opaque softly lit local plane amid the clear cyan-lilac refractions. Use restrained cool and pink reflected tints and keep the face legible through the airy glaze, with actual transparency confined to the requested transparent materials.",
+    "eyes": "Use very fine tinted upper lashes and translucent pale iris layers with several small, clean separated reflections. Keep the eye locally readable through the pale glaze."
+  },
+  "ha9siro-luminous": {
+    "skin": "Keep local facial planes readable within chromatic darks and let narrow cool, violet or warm reflected strokes follow the side planes. Avoid a uniform coloured cast across the face and reserve the brightest prismatic points for edges and eyes.",
+    "eyes": "Keep the fine tapered lash just visible under the fringe, with high contrast pinprick reflective facets on the visible iris. Keep the requested view and visibility of both eyes."
+  }
+}
