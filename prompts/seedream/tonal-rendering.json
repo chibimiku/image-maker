@@ -1,0 +1,137 @@
+{
+  "puracotte-style-v2": {
+    "values": "Connect broad luminous pale areas while preserving clear midtones and richer small shadows at overlaps.",
+    "colour": "Use translucent shifts between warmer lit planes and cooler reflected shade. Concentrate the strongest colour in small focal facets and layered glazes.",
+    "contrast": "Keep transitions soft within planes, with selective firmer contact edges. Preserve chromatic shadows against the light areas so the image stays luminous without washing out."
+  },
+  "tinkle-style": {
+    "values": "Build a rich mid-dark field, then trace small high-value paths across the focus with lit edges and overlapping luminous planes.",
+    "colour": "Keep colour dense in the shadowed masses and carry brighter related variants along lit rims. Use small temperature shifts where light turns around a shape.",
+    "contrast": "Set tiny hard glints beside deep chromatic gaps. Keep broad shadow planes readable between those extremes and let secondary glow fall away gently."
+  },
+  "fuzichoco-v2": {
+    "values": "Layer darker foreground and outer masses against a connected luminous inner field, with separate intermediate planes that stay readable through overlaps.",
+    "colour": "Let brighter transparent layers and reflected light shift in temperature across adjacent planes. Concentrate clear colour in lit depth and opaque accents; quieter surroundings support it.",
+    "contrast": "Reserve sharp reflections for focal overlaps and hard materials. Let less important edges soften across depth while keeping the major dark frame distinguishable."
+  },
+  "dall-e-v2": {
+    "values": "Place a clear pale opening around the focus, with darker surrounding groups and broad softly lit forms within the opening.",
+    "colour": "Give light planes soft warmth, balance them with quiet cooler surroundings, and reserve stronger colour for small ornaments and reflections.",
+    "contrast": "Use smooth compact value transitions on rounded forms. Keep the largest light and dark groups distinct, with fine accents at decorative overlaps."
+  },
+  "satou_kuuki-style-v2": {
+    "values": "Keep the surround restrained and dark, with a connected warm light on the focal forms and concentrated dark bands at their turns.",
+    "colour": "Concentrate the strongest colour in small warm lit accents and reflected edges. Give broad shadows a cooler relation to the light while keeping their local colour deep.",
+    "contrast": "Use broad smooth value planes and distinct shadow turns. Reserve hard bright strokes for existing glossy surfaces and keep matte areas quieter."
+  },
+  "waterink-style": {
+    "values": "Let connected pale ground or dilute wash occupy most of the open space. Concentrate dense dark deposits at a few near shapes and focal contacts.",
+    "colour": "Let the ground and distant washes remain low in chroma. Dilute the scene's local colours into muted mineral notes, with selectively stronger marks around the focus.",
+    "contrast": "Give distant shapes soft lost edges. Keep a few decisive ink separations at nearby turns and contacts, letting lighter washes bridge the intervals."
+  },
+  "iris-mix-style": {
+    "values": "Separate a simple middle-value surround from broad flat light planes and a small set of compact shadow shapes.",
+    "colour": "Use clean medium-chroma local fills, with stronger colour in secondary graphic accents. Keep adjacent fills distinct and save the palest notes for small focal lights.",
+    "contrast": "Use clear cel-value steps and a dark consistent focal outline. Keep the surround quiet so small bright details and the main silhouette read immediately."
+  },
+  "noir-art-style": {
+    "values": "Hold broad coloured midtones through the frame, with scattered soft light openings and compact deeper anchors under foreground overlaps.",
+    "colour": "Balance warmer small light patches with cooler reflected planes. Concentrate the highest chroma in a few focal surfaces while the surrounding mixtures stay subdued.",
+    "contrast": "Model broadly with soft transitions and place crisp reflected marks only at selected turns. Keep shadowed planes readable against the distant field."
+  },
+  "shiratamaco-v2-style": {
+    "values": "Set quiet dark silhouettes against a softly graduated light surround. Put a small warm illuminated region near the focus and keep broad cloth or object shadows gentle.",
+    "colour": "Use muted local colours and soft opposing temperature in near light and surrounding shade. Save clear warmth for a few small focal areas.",
+    "contrast": "Let most edges soften into the light or shade; use narrow luminous breaks and compact contacts to separate only the focal forms."
+  },
+  "sheya-style": {
+    "values": "Separate bright clean key planes and wide, strongly shaded planes. Keep decisive groups of dark structure along the focal silhouette and overlaps.",
+    "colour": "Keep even large middle-value and shadow planes visibly coloured. Use stronger saturation in selected reflections and clean warm/cool separation adapted to the scene palette.",
+    "contrast": "Use sharp angular value breaks and a few precise hard glints. Preserve legible value steps inside the darkest groups and simplify distant contrast."
+  },
+  "say-hana-v4": {
+    "values": "Interlock broad light paper-like and rich mid-value pigment blocks, anchored by a few firm dark silhouettes and structure lines.",
+    "colour": "Place stronger pigment in broken focal patches beside quieter local-colour planes. Use warm/cool reflected shifts sparingly and retain the intended colour of each object.",
+    "contrast": "Use clear graphic separation between adjacent blocks. Keep fine broken marks and angular transitions near important edges, with matte dry pigment across the broad planes."
+  },
+  "tid": {
+    "values": "Build wide bright matte openings against a clear mid-to-deep field, with lighter transitions linking the planes and a few deep focal contacts.",
+    "colour": "Allow an airy luminous shift between cooler and warmer groups. Keep stronger colour in broad local accents and let distant tints become diffuse.",
+    "contrast": "Keep long outer contours readable and inner details spare. Use short soft transitions along bright areas and concentrated clear edges at overlaps."
+  },
+  "ajicoma": {
+    "values": "Let broad near-paper lights and gentle mid-light steps carry the scene. Retain small darker focal anchors and clean pale breathing room.",
+    "colour": "Use powdery low-chroma local colours with small warmer or cooler focal accents. Keep colour differences legible through lightness rather than overall saturation.",
+    "contrast": "Keep most changes soft and low in contrast. Add very fine selective contours around important turns and leave the largest quiet shapes matte."
+  },
+  "inf-nikki-v1": {
+    "values": "Model rounded focal forms with clear key, fill and contact shadows. Place a quieter deep field behind them with a few out-of-focus light areas.",
+    "colour": "Keep broad lit planes gently tinted and let cooler or warmer environment bounce affect only turning surfaces. Reserve strong colour for existing material accents.",
+    "contrast": "Use dimensional gradients and local contact shadows. Distinguish soft textiles, satin, and hard reflections by their highlight width and edge sharpness."
+  },
+  "noir-aiart": {
+    "values": "Use a deep low-key field with readable dark-mid steps. Carry a connected high-value light path through nearby edges and reflections, with small luminous openings.",
+    "colour": "Keep the broad dark masses low in chroma. Concentrate stronger colour in cool edge light and reflected accents when the brief allows, while showing the object's local hue within the lit plane.",
+    "contrast": "Let a few near-white glints and narrow edge breaks sit against deep separation; connect them across the focus and surrounding surfaces. Soften outer depth without flattening it."
+  },
+  "goto-p": {
+    "values": "Set the focus in a broad high-value light field, with overlapping pale openings and slightly darker groups to keep its silhouette readable.",
+    "colour": "Allow luminous warm and cool washes to interact at their edges. Keep the strongest chroma in small accents and soft reflected colour around the focal group.",
+    "contrast": "Let surrounding shapes pass into diffuse light and paper grain. Keep clean small accents and contact edges in the foreground."
+  },
+  "komori-hikki-style": {
+    "values": "Use a connected softly lit foreground and middle-depth field, with a warm key area and broad quiet shade that keeps the focal shape legible.",
+    "colour": "Pair gentle warm light with cool translucent shadow in the existing local hues. Keep saturation subdued across the surroundings with small clearer reflected notes.",
+    "contrast": "Use low-to-moderate contrast and rich gentle edge transitions. Hold a handful of fine foreground contacts against softer painted depth."
+  },
+  "kishida-mel-style": {
+    "values": "Use broad natural light and clear shaded masses, with simplified middle-value shapes between them. Keep a coherent foreground against more distant atmospheric planes.",
+    "colour": "Let warmer lit surfaces sit against cooler natural shade, with restrained saturation on the focus and fuller colour in a few large surrounding planes.",
+    "contrast": "Keep the strongest separation between broad shaded and lit groups. Model the focal forms with subtle transitions and economical fine detail."
+  },
+  "sakurapion-style": {
+    "values": "Distribute connected bright light planes among darker compact overlaps and clear shaped surrounding masses.",
+    "colour": "Use bright warm lit notes against cooler local shade and keep clear, strong colour in grouped material and decorative accents. Give the remaining field lighter breathing space.",
+    "contrast": "Use crisp, controlled shifts at angled highlights and important foreground overlaps. Let distant edges and secondary textures be softer and quieter."
+  },
+  "renian": {
+    "values": "Set a small luminous key area and pearly lit edges against a deeper surround, with broad soft middle values and connected pale space near the focal group.",
+    "colour": "Keep the palest surfaces gently tinted, and let stronger colour accumulate in cool turning planes and selected reflected accents. Transition softly into the scene palette.",
+    "contrast": "Separate the large dark and light masses clearly while keeping internal transitions diffuse. Use small precise glints at the focus and soften the edges around it."
+  },
+  "millon-knots": {
+    "values": "Make a connected light-value opening the largest quiet field near the focus. Keep the deepest shadows compact under overlaps and structural contacts, with broad readable mid-light planes between.",
+    "colour": "Use mostly light, moderately muted local colours, and cluster richer accents in shaded overlaps and small focal objects. Use cool reflected shade and quieter warm light within the brief's palette.",
+    "contrast": "Set clear dark contacts against pale openings. Use decisive local-colour outer contours, sparse inner strokes and short hard highlights only where an existing satin or hard surface turns."
+  },
+  "taya_oco": {
+    "values": "Keep a wide connected high-key field and open pale planes. Confine darker values to very narrow contact marks and a few small focal details.",
+    "colour": "Use low-chroma, translucent local hues with gentle warm/cool shifts. Keep the brightest notes nearly neutral and reserve slightly stronger colour for fine focal edges.",
+    "contrast": "Use fine softly tinted contours, short restrained shadows and very low overall contrast. Keep delicate distinctions readable in the lightest groups."
+  },
+  "myc0t0xin": {
+    "values": "Set a quiet luminous central group within a continuous dark surround. Keep middle values readable in the focal materials and bound each isolated bright area.",
+    "colour": "Preserve deep muted local hues and small warm reflected notes, with delicate cooler glazes in the surrounding shade. Concentrate clearer colour near the light boundary.",
+    "contrast": "Use strong separation of the large light and dark groups, with softer internal transitions and small selective highlights rather than uniform brightness."
+  },
+  "cccccanh": {
+    "values": "Let luminous ground show through connected passages and use distinct broad midtone wash masses around it. Pool the deepest value at a few compact overlaps.",
+    "colour": "Carry muted local hues through overlapping transparent washes. Shift temperature in neighbouring planes and concentrate stronger pigment in pooled edges and a few focal accents.",
+    "contrast": "Let secondary foreground edges as well as background edges blur into adjacent colour masses. Recover sharp contacts sparingly, and break sheen into short paint marks on existing smooth materials."
+  },
+  "clamp-sakura-chobits-original": {
+    "values": "Set broadly pale, near-paper interior shapes against a clear flatter outer colour field. Keep the darker value accents small and simply shaped.",
+    "colour": "Use gentle local tints over the light areas and stronger flat colour in a few existing decorative masses. Keep the broad contrast of quiet and colourful areas.",
+    "contrast": "Keep modelling economical inside light shapes. Use clean organic colour boundaries and reserve the darkest accents for key lines or small focal forms."
+  },
+  "sakura-shiori-crystal": {
+    "values": "Use connected near-white openings, pale overlapping planes and narrow deeper shadows that clarify layering without dropping the whole scene in value.",
+    "colour": "Let local hues show through gentle cooler and warmer reflected tints. Concentrate brief richer accents at existing transparent edges and reflected facets.",
+    "contrast": "Use fine edge changes and narrow, precise refracted highlights in transparent material. Keep opaque shapes legible and use softer transitions across their broad lights."
+  },
+  "ha9siro-luminous": {
+    "values": "Keep rich chromatic dark gaps around a concentrated luminous focus, with clear midtones between the darkest surfaces and small bright facets.",
+    "colour": "Use multiple warmer and cooler reflected notes selectively, hiding little of the original local hue. Reserve the strongest saturation for prismatic edges and focal accents.",
+    "contrast": "Set tiny sharply luminous edges against dark separation and softer surrounding glow. Carry the light along existing contours while retaining clear shadowed planes."
+  }
+}

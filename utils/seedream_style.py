@@ -11,6 +11,12 @@ from utils.styles import is_wardrobe_style, motif_prompt_from_clauses, normalize
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 _PORTRAIT_PROFILES = _PROJECT_ROOT / "prompts/seedream/portrait-rendering.json"
+_TONAL_PROFILES = _PROJECT_ROOT / "prompts/seedream/tonal-rendering.json"
+_TONAL_FIELDS = (
+    ("values", "Light and dark"),
+    ("colour", "Colour relationships"),
+    ("contrast", "Contrast and edges"),
+)
 _DETAIL_ROLES = {
     "face_eyes": "face and eyes (grayscale): approximate eyelid curve, iris proportions and highlight placement",
     "hair": "hair rendering (grayscale): broad fringe rhythm, strand grouping and edge taper",
@@ -40,12 +46,21 @@ _SCENE_RENDERING_GUIDE = (
     "Keep the requested scene recognizable within that treatment. Follow any explicit instruction to retain "
     "a particular optical effect or composition."
 )
+_LOCAL_COLOUR_SCOPE = (
+    "The brief supplies the local colours of the subject, objects and setting and any explicit lighting "
+    "conditions. Use plausible colours for unspecified objects. Treat named hues in reference images and "
+    "style notes as examples of relative colour, not as required colours for this scene. Transfer the "
+    "distribution of light and dark, where saturation is concentrated, relative warmth and coolness, "
+    "and the strength and placement of contrasts. Render those relationships within the brief's hues. "
+    "Keep each specified hue visibly identifiable under the chosen lighting and reflected colour."
+)
 _CANVAS_GUIDE = (
-    "Use Image {index} as the painting canvas for the new scene. Carry over its visual construction: the balance "
-    "of broad light and dark masses, line weight and edge changes, surface texture, and the rhythm of detail "
-    "and open areas. Paint the requested subject and setting together in that treatment. Adapt it to the "
-    "requested framing, pose and placement. Take the people, props and scenery from the brief, and keep its "
-    "character designs and local colours."
+    "Use Image {index} as the painting canvas reference for visual treatment. Build the actual picture on a "
+    "blank canvas from the brief. Transfer the balance of broad light and dark masses, line weight and edge "
+    "changes, surface texture, and the rhythm of detail and open areas. Use the requested framing, pose, "
+    "placement, character designs and local colours. Keep the depicted people, props and scenery to those "
+    "specified by the brief. Do not insert any reference image content as a background, layer or cutout. "
+    "Use detail crops only for features present in the requested scene."
 )
 _PORTRAIT_SCOPE = (
     "Apply these drawing choices only to faces, eyes and skin that are visible in the requested scene. "
@@ -61,9 +76,17 @@ _SURFACE_SCOPE = (
 )
 
 
-@lru_cache(maxsize=1)
-def _portrait_profiles():
-    return json.loads(_PORTRAIT_PROFILES.read_text(encoding="utf-8"))
+@lru_cache(maxsize=2)
+def _read_profiles(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _tonal_guide(defaults, overrides):
+    profile = dict(defaults)
+    if isinstance(overrides, dict):
+        profile.update({key: value.strip() for key, value in overrides.items()
+                        if isinstance(value, str) and value.strip()})
+    return "\n".join(f"{label}: {profile[key]}" for key, label in _TONAL_FIELDS if profile.get(key))
 
 
 def _portrait_guide(profile, defaults, has_reference):
@@ -112,8 +135,13 @@ def build_seedream_style_request(styles, style_name, content, content_images):
         surface_guide += " For an edit, apply the style treatment only to clothing or accessories the request asks to change."
     use_style_images = profile.get("style_images_enabled") is not False
     reference = normalized["ref_image"] if use_style_images else ""
-    defaults = _portrait_profiles().get(style_name, {}) if not images else {}
+    defaults = _read_profiles(_PORTRAIT_PROFILES).get(style_name, {}) if not images else {}
     portrait = _portrait_guide(profile, defaults, bool(reference)) if not images else ""
+    colour_scope = _LOCAL_COLOUR_SCOPE if not images else ""
+    tonal = (
+        _tonal_guide(_read_profiles(_TONAL_PROFILES).get(style_name, {}), profile.get("tonal_rendering"))
+        if not images else ""
+    )
     if not use_style_images:
         text_style = str(profile.get("text_style_prompt") or "").strip() or style_text
         content_roles = "\n".join(
@@ -121,10 +149,13 @@ def build_seedream_style_request(styles, style_name, content, content_images):
             for index in range(1, len(images) + 1)
         )
         return "\n\n".join(filter(None, (
-            content_roles, text_style, motif, surface_guide, default_guide, f"Requested scene:\n{content}", portrait,
+            content_roles, colour_scope, text_style, motif, surface_guide, default_guide,
+            f"Requested scene:\n{content}", tonal, portrait,
         ))), images
     if not reference:
-        return "\n\n".join(filter(None, (content, style_text, motif, surface_guide, default_guide, portrait))), images
+        return "\n\n".join(filter(None, (
+            colour_scope, content, style_text, motif, surface_guide, default_guide, tonal, portrait,
+        ))), images
     reference = str(_PROJECT_ROOT / reference)
     if not Path(reference).is_file():
         raise ValueError(f"Seedream 画风全图不存在：{reference}")
@@ -190,7 +221,8 @@ def build_seedream_style_request(styles, style_name, content, content_images):
         if scene_style:
             scene_rendering += f"\nScene painting in this preset: {scene_style}"
     return "\n\n".join(filter(None, (
-        "\n".join(roles), canvas, design_rule, style_text, guide, motif, drawing_guide, rendering_prompt, motif_rendering,
+        "\n".join(roles), canvas, design_rule, colour_scope, style_text, guide, motif, drawing_guide,
+        rendering_prompt, motif_rendering,
         surface_guide, default_guide,
-        f"Requested scene:\n{content}", scene_rendering, portrait, identity_guard,
+        f"Requested scene:\n{content}", scene_rendering, tonal, portrait, identity_guard,
     ))), images
