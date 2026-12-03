@@ -458,7 +458,8 @@ def apply_analysis_tab_options(tab, options):
                         ("tone_target", "gpt_pp_tone_target")):
         selected(widget, options[key])
     if options.get("first_pass_size"):      # 老调用方可能不带这个键（保持兼容）
-        selected("gpt_size_combo", options["first_pass_size"])
+        from utils.gpt_image_size import nearest_gpt_image_aspect
+        selected("gpt_size_combo", nearest_gpt_image_aspect(options["first_pass_size"]))
     tab.outfit_style_combo.blockSignals(True)
     tab.outfit_style_combo.setCurrentText(options.get("outfit_style", ""))
     tab.outfit_style_combo.blockSignals(False)
@@ -878,7 +879,7 @@ def main():
                     help="衣装策略：replace 完整转化（默认） / reinterpret 改款 / fill_missing 只补全")
     ap.add_argument("--quality", choices=["low", "medium", "high", "xhigh", "max"], help="省略时读取 API 配置；2.5 默认 max")
     ap.add_argument("--model", help="GPT 首图模型；省略时读取现有 API 配置，默认 Sunburst")
-    ap.add_argument("--size", default="auto", help="auto=按输入图比例挑；也可写 1024x1536 等")
+    ap.add_argument("--size", default="auto", help="auto=按输入图选画幅；也可写 16:9 等比例或 2304x1536 等具体尺寸")
     ap.add_argument("--steps", default="repaint",
                     help="要跑的工序，逗号分隔：repaint,structure,local（空 = 只出首图）")
     ap.add_argument("--region", default="subject_no_face", help="局部重绘区域（默认 subject_no_face）")
@@ -990,8 +991,10 @@ def main():
                                             normalize_gpt_image2_size,
                                             pick_gpt_image2_size_for_images)
     from modules.others.api_backend import get_api_config, default_gpt_image_quality
+    from utils.gpt_image_size import nearest_gpt_image_aspect
     image_cfg = get_api_config(api_type="aigc-2d-gpt")
-    args.quality = args.quality or default_gpt_image_quality(args.model or image_cfg.get("model"), image_cfg.get("quality"))
+    args.model = args.model or image_cfg.get("model")
+    args.quality = args.quality or default_gpt_image_quality(args.model, image_cfg.get("quality"))
     from utils import post_process as pp
     from utils.analysis_gen import (build_first_pass_request, first_pass_sub_dir,
                                     publish_final_output, resolve_content_text,
@@ -1013,10 +1016,15 @@ def main():
     # 所以要把本次生效尺寸交给组装点一起对齐。auto = 按**源图**（拿不到才看内容图/分析比例），
     # 画风参考图的朝向永远不参与。--size 传具体值时以该值为准。
     size = str(args.size or "").strip()
-    if size.lower() == "auto":
-        size_sources = [source] if os.path.isfile(source) else ([content_ref] if content_ref else [])
-        size = (pick_gpt_image2_size_for_images(size_sources) if size_sources
-                else normalize_gpt_image2_size(aspect_ratio=str(result.get("aspect_ratio") or "")))
+    try:
+        if size.lower() == "auto":
+            size_sources = [source] if os.path.isfile(source) else ([content_ref] if content_ref else [])
+            fallback_ratio = nearest_gpt_image_aspect(result.get("aspect_ratio"))
+            size = pick_gpt_image2_size_for_images(size_sources, fallback=fallback_ratio or "1:1", model=args.model)
+        else:
+            size = normalize_gpt_image2_size(size=size, model=args.model)
+    except ValueError as exc:
+        ap.error(str(exc))
     # 首图请求与 GUI 走**同一个组装点**（画风说明 + 内容锚 + 排除句 + 渲染语言条款），
     # 内容锚沿用分析产物里的 gpt 字段（GUI 那条链用与 Gemini 同源的分析描述）。
     payload = build_first_pass_request(styles, args.style, result, tier="short",

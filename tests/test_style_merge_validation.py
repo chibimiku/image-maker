@@ -132,7 +132,7 @@ class MergeValidationTests(unittest.TestCase):
         self.assertIn(entry["package"]["gemini_full_prompt"][:60], gemini["prompt"])
 
         gpt = next(item for item in precheck["channels"] if item["channel"] == "gpt_first_pass")
-        self.assertEqual(gpt["params"]["size"], "1024x1536")
+        self.assertEqual(gpt["params"]["size"], "1168x1760")
         self.assertEqual(gpt["params"]["mode"], "generate")
         for clause in entry["package"]["gemini_repaint_clauses"]:
             self.assertIn(clause, gpt["prompt"])          # 条款确实进了首图请求

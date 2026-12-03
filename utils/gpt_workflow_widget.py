@@ -2,7 +2,7 @@
 import weakref
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QFormLayout, QCheckBox,
-    QPushButton, QLineEdit, QMessageBox, QDialog, QDialogButtonBox, QSpinBox)
+    QPushButton, QLineEdit, QMessageBox, QDialog, QDialogButtonBox, QSpinBox, QComboBox, QLabel)
 from utils.gpt_workflow_settings import load_settings, save_settings, dedicated_key, save_dedicated_key
 
 
@@ -91,11 +91,22 @@ class GptWorkflowControls(QWidget):
         self.config_button.setMaximumWidth(75)
         self.post_check = QCheckBox("后续工序")
         self.post_check.setToolTip("默认关闭：直接交付 GPT 首图，跳过 Gemini 重绘、诊断、身份/人体/衣装/最终审计及本地后处理。开启后按各页面勾选执行。")
+        from modules.others.api_backend import GPT_IMAGE26_COMPLEXITIES
+        self.complexity_label = QLabel("Complexity")
+        self.complexity_combo = QComboBox()
+        self.complexity_combo.addItem("服务端默认", "auto")
+        for level in GPT_IMAGE26_COMPLEXITIES:
+            self.complexity_combo.addItem(level, level)
+        self.complexity_combo.setToolTip("GPT Image 2.6 的出图规划深度。此设置由 GPT 页面和命令行共享。")
         row.addWidget(self.config_button)
         self.config_button.setVisible(show_config)
+        row.addWidget(self.complexity_label)
+        row.addWidget(self.complexity_combo)
         row.addWidget(self.post_check)
         self._instances.add(self)
         self.refresh()
+        self.set_complexity_target(active=True)
+        self.complexity_combo.currentIndexChanged.connect(self._save_complexity)
         self.post_check.toggled.connect(self._save)
         self.config_button.clicked.connect(lambda: GptConfigDialog(self).exec())
 
@@ -104,7 +115,18 @@ class GptWorkflowControls(QWidget):
         self.post_check.blockSignals(True)
         self.post_check.setChecked(state["postprocess_enabled"])
         self.post_check.blockSignals(False)
+        self.complexity_combo.blockSignals(True)
+        self.complexity_combo.setCurrentIndex(max(0, self.complexity_combo.findData(state.get("complexity", "auto"))))
+        self.complexity_combo.blockSignals(False)
         self.config_button.setToolTip("和 Gemini 一样：使用统一配置" if state["same_as_gemini"] else "独立 GPT 配置；key " + ("已保存" if dedicated_key() else "未配置"))
+
+    def set_complexity_target(self, *, active, model=None):
+        from modules.others.api_backend import get_api_config, supports_gpt_image_complexity
+        if active and model is None:
+            model = get_api_config(api_type="aigc-2d-gpt").get("model")
+        enabled = active and supports_gpt_image_complexity(model)
+        self.complexity_label.setEnabled(enabled)
+        self.complexity_combo.setEnabled(enabled)
 
     @classmethod
     def broadcast(cls):
@@ -116,8 +138,14 @@ class GptWorkflowControls(QWidget):
                 cls._instances.discard(widget)
 
     def _save(self):
+        self._save_changes({"postprocess_enabled": self.post_check.isChecked()})
+
+    def _save_complexity(self):
+        self._save_changes({"complexity": self.complexity_combo.currentData()})
+
+    def _save_changes(self, changes):
         try:
-            save_settings({"postprocess_enabled": self.post_check.isChecked()})
+            save_settings(changes)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "GPT 工作流设置", str(exc))
             self.refresh()

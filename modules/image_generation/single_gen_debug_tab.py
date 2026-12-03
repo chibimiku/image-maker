@@ -228,6 +228,7 @@ class SingleGenDebugWidget(QWidget):
         channel_layout.addWidget(self.post_pipeline_check)
         from utils.gpt_workflow_widget import GptWorkflowControls
         self.workflow_controls = GptWorkflowControls(self)
+        self.workflow_controls.set_complexity_target(active=False)
         channel_layout.addWidget(self.workflow_controls)
         self.workflow_controls.changed.connect(self._on_channel_changed)
         channel_layout.addStretch(1)
@@ -820,7 +821,13 @@ class SingleGenDebugWidget(QWidget):
     def _on_channel_changed(self, *args):
         is_gpt = self.channel_combo.currentText().strip().startswith("gpt")
         from utils.gpt_workflow_settings import postprocess_enabled
+        self.workflow_controls.set_complexity_target(active=is_gpt)
         self.post_pipeline_check.setEnabled(is_gpt and postprocess_enabled())
+        self.resolution_combo.setEnabled(not is_gpt)
+        self.aspect_ratio_combo.setToolTip(
+            "GPT Image 2 系列按约 207 万像素计算，也可以输入具体尺寸，例如 2304x1536。"
+            if is_gpt else ""
+        )
         self.prompt_edit.setPlaceholderText(
             "输入内容描述（作为内容锚）…" if is_gpt else "输入提示词…"
         )
@@ -828,19 +835,23 @@ class SingleGenDebugWidget(QWidget):
 
     def _generate_via_gpt_channel(self, prompt):
         """与「图片分析」Tab 的 gpt 通道同一条组装链（build_first_pass_request）。"""
-        from modules.others.api_backend import generate_image_aigc2d_gpt
+        from modules.others.api_backend import generate_image_aigc2d_gpt, get_api_config, normalize_gpt_image2_size
         from utils.analysis_gen import build_first_pass_request, pipeline_steps_from_flags
         from utils.first_image_review import generate_first_image
         from utils.post_process import run_pipeline
 
         self.save_img_cfg()
-        _img_url, img_key, _model, api_type = self.get_img_config()
-        from modules.others.api_backend import get_api_config
-        img_key = get_api_config(api_type="aigc-2d-gpt").get("api_key", "")
-        if not img_key:
+        gpt_api_type = "aigc-2d-gpt"
+        gpt_cfg = get_api_config(api_type=gpt_api_type)
+        if not gpt_cfg.get("api_key"):
             QMessageBox.warning(self, "缺少配置", "生图 API Key 不能为空。")
             return
-        gpt_api_type = "aigc-2d-gpt"
+        model = gpt_cfg.get("model")
+        try:
+            size = normalize_gpt_image2_size(size=self._resolve_aspect_ratio(), model=model)
+        except ValueError as exc:
+            QMessageBox.warning(self, "输出尺寸", str(exc))
+            return
 
         style_name = self.main_style_combo.currentText()
         ref_path, ref_source = self._effective_style_ref_image()
@@ -849,14 +860,6 @@ class SingleGenDebugWidget(QWidget):
         # 与 gpt 通道一致：提示词框内容当作内容锚，tier=short（画风图要能说话）
         analysis_like = {"short_description": prompt, "english_description": prompt,
                          "gpt_image_prompt": "", "gpt_image_prompt_short": ""}
-        size = ""
-        ar = self._resolve_aspect_ratio()
-        if ar and ":" in ar:
-            w, h = ar.split(":", 1)
-            try:
-                size = "1536x1024" if float(w) > float(h) else ("1024x1536" if float(h) > float(w) else "1024x1024")
-            except ValueError:
-                size = ""
         import copy
         effective_styles = copy.deepcopy(self.get_styles() or {})
         original_entry = effective_styles.get(style_name, {})
@@ -879,8 +882,8 @@ class SingleGenDebugWidget(QWidget):
         prompt = str(payload.get("prompt") or prompt)
         request_kwargs.setdefault("image_paths", list(payload.get("image_paths") or []))
         request_kwargs.setdefault("api_type", gpt_api_type)
-        request_kwargs.setdefault("model", get_api_config(api_type=gpt_api_type).get("model"))
-        request_kwargs.setdefault("size", size or None)
+        request_kwargs.setdefault("model", model)
+        request_kwargs.setdefault("size", size)
         style_entry = normalize_style_entry(effective_entry)
         style_ref_for_pipeline = style_entry.get("ref_image") or ""
         steps = {}
@@ -895,7 +898,7 @@ class SingleGenDebugWidget(QWidget):
         self.status_label.setText("正在生成（gpt-image-2 通道）...")
         self.preview_label.setText("正在请求 gpt-image，请稍候...")
         self._append_log(
-            f"开始生图: 通道=gpt-image-2, 模型={request_kwargs.get('model')}, size={size or '跟随比例'}, "
+            f"开始生图: 通道=gpt-image-2, 模型={request_kwargs.get('model')}, size={size}, "
             f"模式={mode}, 参考图={'ON(' + ref_source + ')' if has_ref and mode != MODE_OFF else 'OFF'}, "
             f"后处理={enabled or '无'}"
         )

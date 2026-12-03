@@ -698,7 +698,9 @@ def _describe_probe(channel, payload, package_entry, subject, style_reference, a
         prompt = str(payload.get("prompt") or "")
         images = list(payload.get("image_paths") or [])
         from modules.others.api_backend import normalize_gpt_image2_size
-        size = normalize_gpt_image2_size(size=payload.get("size"), aspect_ratio=payload.get("aspect_ratio"))
+        size = normalize_gpt_image2_size(size=payload.get("size") or gpt_cfg.get("size"),
+                                        aspect_ratio=payload.get("aspect_ratio"),
+                                        model=payload.get("model") or gpt_cfg.get("model"))
         params = {"model": payload.get("model"), "size": size, "api_type": payload.get("api_type"),
                   "mode": payload.get("mode"), "aspect_ratio": payload.get("aspect_ratio"),
                   "quality": payload.get("quality") or "(未显式传，取节点配置)",

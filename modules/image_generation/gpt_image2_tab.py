@@ -1,7 +1,7 @@
 """gpt-image-2 专用 Tab（同一界面切换 new.aigc2d / autodl 两个站点）。
 
 - 站点下拉：
-  - `new.aigc2d` → `apis.aigc-2d-gpt`，走 `generate_image_aigc2d_gpt`（尺寸仅 3 档）
+  - `new.aigc2d` → `apis.aigc-2d-gpt`，走 `generate_image_aigc2d_gpt`（按画幅比例计算尺寸）
   - `autodl` → `apis.autodl`，走 `generate_image_openai_image`（尺寸含 auto / 1792x1024）
 - 模式下拉：生图 / 编辑
   - 生图：不挂参考图 → `/v1/images/generations`；挂了参考图 → 自动走 `/v1/images/edits` 垫图
@@ -62,7 +62,6 @@ from modules.others.api_backend import (
     GPT_IMAGE2_SITE_MODELS,
     GPT_IMAGE2_SITE_SAVE_SUB_DIRS,
     GPT_IMAGE2_SITE_SIZES,
-    GPT_IMAGE2_SIZE_PORTRAIT,
     GPT_IMAGE2_SIZE_SQUARE,
     generate_image_aigc2d_gpt,
     generate_image_openai_image,
@@ -71,10 +70,13 @@ from modules.others.api_backend import (
     is_gpt_image_model,
     list_available_models,
     normalize_gpt_image2_size,
+    pick_gpt_image2_size_for_images,
     pick_gpt_image_models,
     resolve_images_endpoint,
     resolve_models_endpoint,
+    supports_gpt_image_complexity,
 )
+from utils.gpt_image_size import nearest_gpt_image_aspect
 from utils.post_process import DEFAULT_FEATHER, DEFAULT_STRUCTURE_STRENGTH, REGION_LABELS
 from utils.gpt_image_optimize import (
     ASPECT_RATIO_AUTO,
@@ -107,7 +109,6 @@ SIZE_LABELS = {
     "1792x1024": "宽幅 1792x1024",
     "1024x1536": "纵向 1024x1536",
 }
-# aigc2d 通道只认 3 档尺寸；autodl 通道含 auto / 1792x1024（清单在 api_backend）
 SIZE_CHOICES_BY_SITE = {
     site: tuple((SIZE_LABELS.get(value, value), value) for value in sizes)
     for site, sizes in GPT_IMAGE2_SITE_SIZES.items()
@@ -214,11 +215,14 @@ def format_request_dump(params: dict, api_cfg: dict, site: str, api_type: str, m
     images = list(params.get("image_paths") or [])
     base_url = str(api_cfg.get("base_url") or "")
     endpoint = resolve_images_endpoint(base_url, has_images=bool(images), api_type=api_type)
+    complexity = api_cfg.get("complexity") or "auto"
+    complexity_label = f"complexity={complexity}  " if (
+        site == SITE_AIGC2D and supports_gpt_image_complexity(params.get("model"))) else ""
     lines = [
         f"[请求] 站点={site}  API类型={api_type}  模式={mode}",
         f"[请求] 端点={endpoint}  （{'参考图≥1 → /images/edits' if images else '无参考图 → /images/generations'}）",
         f"[请求] 模型={params.get('model')}  尺寸={params.get('size')}  画质={params.get('quality') or '(配置默认)'}  "
-        f"格式={params.get('output_format') or '(配置默认)'}  张数={params.get('n', 1)}",
+        f"{complexity_label}格式={params.get('output_format') or '(配置默认)'}  张数={params.get('n', 1)}",
         f"[请求] base_url={base_url or '(未配置)'}  api_key={mask_secret(api_cfg.get('api_key'))}  "
         f"timeout={api_cfg.get('timeout', '(默认)')}s  max_retries={api_cfg.get('max_retries', 1)}",
     ]
@@ -526,6 +530,7 @@ class GptImage2Widget(QWidget):
         self.refresh_api_hint()
         # 长度护栏 + 成本估算（先用内置价目快照显示，首次显示窗口时再拉一次网络价目刷新）
         self._connect_budget_signals()
+        self.model_combo.currentTextChanged.connect(self._refresh_complexity_control)
         self._refresh_budget()
 
     def showEvent(self, event):  # noqa: N802 - Qt 命名
@@ -540,6 +545,7 @@ class GptImage2Widget(QWidget):
                                (getattr(self, "post_tone_check", None), "toggled"),
                                (getattr(self, "post_ink_check", None), "toggled"),
                                (getattr(self, "quality_combo", None), "currentIndexChanged"),
+                               (getattr(self, "model_combo", None), "currentTextChanged"),
                                (getattr(self, "size_combo", None), "currentIndexChanged"),
                                (getattr(self, "site_combo", None), "currentIndexChanged")):
             if widget is not None:
@@ -617,7 +623,7 @@ class GptImage2Widget(QWidget):
         self.size_combo = QComboBox()
         self.size_info_label = QLabel("")
         self.size_info_label.setStyleSheet("color: #666; font-size: 11px;")
-        self.size_info_label.setToolTip("当前「自动尺寸」实际会下发的档位（按参考图比例挑）。")
+        self.size_info_label.setToolTip("实际请求尺寸。GPT Image 2 系列的比例预设按约 207 万像素计算。")
 
         self.quality_combo = QComboBox()
         for label, value in QUALITY_CHOICES:
@@ -973,6 +979,7 @@ class GptImage2Widget(QWidget):
         self.style_combo.setMinimumWidth(220)
         self.style_combo.setToolTip(
             "选择画风后：提示词自动带上该画风的「gpt-image 专用短版说明」(prompt_gpt)，\n"
+            "生图时还会带上渲染条款和已启用的装饰母题。\n"
             "你插入的图按缩略图顺序编号为图1～图N；系统画风图自动作为图N+1提交，\n"
             "同时在提示词里写明两者的职责分工——避免把画风参考图的角色/服装/构图搬进来。\n"
             "要改画风说明就编辑 conf/config-styles.json 的 prompt_gpt 字段（或跑 tools/convert_styles_gpt.py）。"
@@ -1160,6 +1167,7 @@ class GptImage2Widget(QWidget):
 
     def on_mode_changed(self, mode: str):
         mode_text = str(mode)
+        self._refresh_complexity_control()
         if hasattr(self, "wardrobe_selector"):
             self.wardrobe_selector.setEnabled(mode_text != MODE_REPAINT)
         # 勾选框文案随模式变：重绘模式下它恒为生效状态（置灰），写「出图后立即重绘」会误导
@@ -1405,6 +1413,12 @@ class GptImage2Widget(QWidget):
             self.refresh_api_hint()
         self._refresh_budget()
 
+    def _refresh_complexity_control(self, *_args):
+        self.workflow_controls.set_complexity_target(
+            active=self.current_site() == SITE_AIGC2D and self.mode_combo.currentText() != MODE_REPAINT,
+            model=self.current_model(),
+        )
+
     def add_results_to_reference(self):
         paths = [self.result_list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.result_list.count())]
         paths = [p for p in paths if p]
@@ -1606,7 +1620,7 @@ class GptImage2Widget(QWidget):
         saved_size = per_site.get("size")
         if saved_size and site == SITE_AIGC2D:
             if str(saved_size) != SIZE_FOLLOW_INPUT:
-                saved_size = normalize_gpt_image2_size(size=saved_size)
+                saved_size = nearest_gpt_image_aspect(saved_size)
         _set_combo_by_data(self.size_combo, saved_size, fallback_size)
         _set_combo_by_data(self.quality_combo, per_site.get("quality"), default_gpt_image_quality(self.current_model()))
         output_format = str(per_site.get("output_format") or "png").lower()
@@ -1621,6 +1635,7 @@ class GptImage2Widget(QWidget):
         self.n_spin.setEnabled(site != SITE_AUTODL)
         if hasattr(self, "n_hint_label"):
             self.n_hint_label.setVisible(site == SITE_AUTODL)
+        self._refresh_complexity_control()
 
     def load_defaults(self):
         data = _read_config_image()
@@ -1914,22 +1929,19 @@ class GptImage2Widget(QWidget):
     # ---------------- 生成 ----------------
     def resolve_request_size(self):
         """把「自动」解析成实际尺寸：有参考图就按参考图比例，否则用站点默认。"""
-        raw = self.size_combo.currentData() or DEFAULT_SIZE_BY_SITE.get(self.current_site(), GPT_IMAGE2_SIZE_SQUARE)
-        if str(raw) != SIZE_FOLLOW_INPUT:
+        site = self.current_site()
+        fallback = DEFAULT_SIZE_BY_SITE[site]
+        raw = self.size_combo.currentData() or fallback
+        if site != SITE_AIGC2D:
+            self.size_info_label.clear()
             return str(raw)
-        from modules.others.api_backend import pick_gpt_image2_size_for_images
-        grid = getattr(self, "image_grid", None) or getattr(self, "ref_grid", None)
-        images = []
-        if grid is not None:
-            for method in ("paths", "get_paths", "get_images"):
-                if hasattr(grid, method):
-                    value = getattr(grid, method)
-                    images = [p for p in (value() if callable(value) else value) if p]
-                    break
-        picked = pick_gpt_image2_size_for_images(
-            images, fallback=DEFAULT_SIZE_BY_SITE.get(self.current_site(), GPT_IMAGE2_SIZE_PORTRAIT))
-        self.size_info_label.setText(f"自动尺寸 → {picked}（按参考图比例）" if images else f"自动尺寸 → {picked}（无参考图）")
-        return picked
+        model = self.current_model()
+        if raw == SIZE_FOLLOW_INPUT:
+            size = pick_gpt_image2_size_for_images(self.image_paths, fallback=fallback, model=model)
+        else:
+            size = normalize_gpt_image2_size(size=raw, model=model)
+        self.size_info_label.setText(size.replace("x", "×"))
+        return size
 
     def build_request(self):
         """按当前站点组装 (后端函数, 调用参数)，供 Worker 调用（也便于测试）。"""
@@ -1965,7 +1977,7 @@ class GptImage2Widget(QWidget):
             content_prompt=raw_prompt)
         style_text = theme_style(style_text, color)
         rendering = ""
-        if mode_text == MODE_GENERATE and style_name:
+        if mode_text == MODE_GENERATE:
             from utils.style_gpt import gpt_generation_style_blocks
             style_text, rendering = gpt_generation_style_blocks(
                 self._styles_data, style_name, style_text, custom_palette=bool(color.get("profile")))
@@ -2531,7 +2543,7 @@ class GptImage2Widget(QWidget):
             return
         text = self.prompt_edit.toPlainText() if hasattr(self, "prompt_edit") else ""
         style_text = self.current_style_block()[0] if hasattr(self, "style_combo") else ""
-        if self.mode_combo.currentText() == MODE_GENERATE and self.current_style_name():
+        if self.mode_combo.currentText() == MODE_GENERATE:
             from utils.style_gpt import gpt_generation_style_blocks
             style_text, rendering = gpt_generation_style_blocks(
                 self._styles_data, self.current_style_name(), style_text)

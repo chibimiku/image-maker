@@ -471,6 +471,14 @@ def test_save_image_config_does_not_freeze_env_node(qapp, env_only_deployment, m
         assert "default_aspect_ratio" in node
         # 保存之后仍然解析得到 env 里的 key（节点定义没被冻结）
         assert window.get_img_config()[1] == "sk-IMG-ENV-SECRET"
+
+        node.update(quality="xhigh", complexity="medium")
+        config_path = Path(str(env_only_deployment))
+        config_path.write_text(json.dumps(data), encoding="utf-8")
+        window.save_image_config(silent=True)
+        saved_node = json.loads(config_path.read_text(encoding="utf-8"))["apis"]["aigc-2d-gpt"]
+        assert saved_node["quality"] == "xhigh"
+        assert saved_node["complexity"] == "medium"
     finally:
         window.close()
 

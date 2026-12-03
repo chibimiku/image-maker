@@ -49,6 +49,9 @@ import time
 import mimetypes
 from utils.booru_tags import normalize_booru_tags
 from utils import output_isolation
+from utils.gpt_image_size import (GPT_IMAGE_ASPECT_RATIOS, gpt_image_aspect_value,
+                                  gpt_image_size_for_aspect, nearest_gpt_image_aspect,
+                                  parse_gpt_image_size, validate_gpt_image_size)
 
 # ================= 1. 日志系统配置 =================
 LOG_DIR = "log"
@@ -726,8 +729,7 @@ def _aspect_ratio_to_dalle3_size(aspect_ratio: str, allow_auto_for_extreme: bool
     return min(candidates, key=lambda item: abs(item[1] - ratio))[0]
 
 # ================= gpt-image-2（aigc2d 通道）专用约束 =================
-# aigc2d 的 gpt-image-2 只接受 3 档尺寸：方图 / 横图 / 竖图，并且不接受 auto。
-# 其余尺寸（含 2K/4K 预设与自定义 WxH）在该通道上会被上游拒绝，这里一律收敛到 3 档。
+# 旧模型的固定尺寸。支持自定义尺寸的 GPT Image 2 系列按比例计算像素。
 GPT_IMAGE2_SIZE_SQUARE = "1024x1024"
 GPT_IMAGE2_SIZE_LANDSCAPE = "1536x1024"
 GPT_IMAGE2_SIZE_PORTRAIT = "1024x1536"
@@ -756,13 +758,13 @@ GPT_IMAGE2_SITE_FILE_PREFIXES = {
     GPT_IMAGE2_SITE_AIGC2D: "gptimage2",
     GPT_IMAGE2_SITE_AUTODL: "gptimage2-autodl",
 }
-# autodl 站点沿用其历史尺寸清单（含 auto / 1792x1024）；aigc2d 站点只有 3 档
+# autodl 站点沿用历史尺寸清单，aigc2d 的 GPT 站点以画幅比例为预设。
 GPT_IMAGE2_SITE_SIZES = {
-    GPT_IMAGE2_SITE_AIGC2D: GPT_IMAGE2_SIZES,
+    GPT_IMAGE2_SITE_AIGC2D: GPT_IMAGE_ASPECT_RATIOS,
     GPT_IMAGE2_SITE_AUTODL: ("auto", "1024x1024", "1536x1024", "1792x1024", "1024x1536"),
 }
 GPT_IMAGE2_SITE_DEFAULT_SIZES = {
-    GPT_IMAGE2_SITE_AIGC2D: GPT_IMAGE2_SIZE_PORTRAIT,
+    GPT_IMAGE2_SITE_AIGC2D: "2:3",
     GPT_IMAGE2_SITE_AUTODL: GPT_IMAGE2_SIZE_PORTRAIT,
 }
 
@@ -820,7 +822,7 @@ GPT_IMAGE2_SITE_MODELS = {
 }
 # 下拉项的悬浮说明（键为模型名，缺失则只显示模型名）
 GPT_IMAGE2_MODEL_NOTES = {
-    "gpt-image-2": "基线模型，稳定；尺寸仅 3 档",
+    "gpt-image-2": "基线模型，稳定",
     "gpt-image-2-c": "与 gpt-image-2 同款，按次计费通道",
     "gpt-image-2.6-sunburst": "ChatGPT Images 2.6（2026-11 新发布），偏精细；默认模型",
     "gpt-image-2.6-flare": "ChatGPT Images 2.6，偏快",
@@ -899,13 +901,9 @@ def _gpt_image2_size_by_ratio(ratio: float) -> str:
     ]
     return min(candidates, key=lambda item: abs(item[1] - ratio))[0]
 
-def pick_gpt_image2_size_for_images(image_paths, fallback: str = None, tolerance: float = 0.05) -> str:
-    """按**输入图的实际比例**挑 gpt-image-2 的 3 档尺寸（横图→1536x1024，竖图→1024x1536，方图→1024x1024）。
-
-    为什么需要它：gpt-image-2 只有 3 档尺寸，若固定用 1024x1536，输入一张宽图就会输出纵向长图
-    （用户 2026-09-23 反馈的问题）。有参考图时按第一张参考图的比例选，没参考图才用 fallback。
-    """
-    fallback_size = str(fallback or GPT_IMAGE2_SIZE_PORTRAIT)
+def pick_gpt_image2_size_for_images(image_paths, fallback: str = None, tolerance: float = 0.05,
+                                    *, model: str = None) -> str:
+    """按第一张可读输入图的比例选画幅，无输入时用 fallback。"""
     for path in (image_paths or []):
         if not path or not os.path.isfile(str(path)):
             continue
@@ -919,6 +917,8 @@ def pick_gpt_image2_size_for_images(image_paths, fallback: str = None, tolerance
             if not width or not height:
                 continue
             ratio = width / float(height)
+            if _supports_custom_gpt_image_size(model):
+                return normalize_gpt_image2_size(size=nearest_gpt_image_aspect(ratio), model=model)
             if ratio > 1.0 + tolerance:
                 return GPT_IMAGE2_SIZE_LANDSCAPE
             if ratio < 1.0 - tolerance:
@@ -926,7 +926,7 @@ def pick_gpt_image2_size_for_images(image_paths, fallback: str = None, tolerance
             return GPT_IMAGE2_SIZE_SQUARE
         except Exception:  # noqa: BLE001 - 读不了就继续尝试下一张
             continue
-    return fallback_size
+    return normalize_gpt_image2_size(size=fallback or "2:3", model=model)
 
 
 def resolve_save_dir(save_sub_dir, today_str: str, fail_today: str = "") -> str:
@@ -955,67 +955,46 @@ def resolve_save_dir(save_sub_dir, today_str: str, fail_today: str = "") -> str:
     return path
 
 
-def normalize_gpt_image2_size(size: str = None, aspect_ratio: str = None, *, model=None) -> str:
-    """Preserve explicit 2.6 dimensions and keep legacy sizing for older callers."""
-    if model and supports_gpt_image_complexity(model):
-        from utils.gpt_image_size import (parse_gpt_image_size, validate_gpt_image_size,
-                                          gpt_image_aspect_value, gpt_image_size_for_aspect)
-        dimensions = parse_gpt_image_size(size)
-        if dimensions:
-            return validate_gpt_image_size(*dimensions)
-        if size and ":" in size:
-            ratio = gpt_image_aspect_value(size)
-            if ratio is None:
-                raise ValueError(f"无效的画幅比例: {size}")
-            return gpt_image_size_for_aspect(ratio)
-    candidate = str(size or "").strip().lower().replace(" ", "")
-    if candidate in GPT_IMAGE2_SIZES:
-        return candidate
-    if candidate in {"square", "1:1", "方块", "方图"}:
-        return GPT_IMAGE2_SIZE_SQUARE
-    if candidate in {"landscape", "horizontal", "16:9", "3:2", "横图", "横向"}:
-        return GPT_IMAGE2_SIZE_LANDSCAPE
-    if candidate in {"portrait", "vertical", "9:16", "2:3", "竖图", "纵向"}:
-        return GPT_IMAGE2_SIZE_PORTRAIT
+def _supports_custom_gpt_image_size(model: str = None) -> bool:
+    name = str(model or GPT_IMAGE2_MODEL_DEFAULT).strip().lower()
+    return name == "gpt-image-2" or name.startswith(("gpt-image-2-", "gpt-image-2.5-", "gpt-image-2.6-"))
 
-    ratio = None
-    if "x" in candidate:
-        width_text, _, height_text = candidate.partition("x")
-        try:
-            width_val, height_val = float(width_text), float(height_text)
-            if width_val > 0 and height_val > 0:
-                ratio = width_val / height_val
-        except ValueError:
-            ratio = None
-    if ratio is None:
-        ratio_text = str(aspect_ratio or "").strip()
-        try:
-            if ":" in ratio_text:
-                width_text, height_text = ratio_text.split(":", 1)
-                ratio = float(width_text) / float(height_text)
-            elif ratio_text:
-                ratio = float(ratio_text)
-        except Exception:
-            ratio = None
-    if ratio is None or ratio <= 0:
-        return GPT_IMAGE2_SIZE_SQUARE
-    return _gpt_image2_size_by_ratio(ratio)
+
+def normalize_gpt_image2_size(size: str = None, aspect_ratio: str = None, *, model: str = None) -> str:
+    """Resolve a ratio to a 1080p-area size, or preserve valid explicit dimensions."""
+    candidate = str(size or "").strip().lower()
+    if candidate in {"square", "方块", "方图"}:
+        candidate = "1:1"
+    elif candidate in {"landscape", "horizontal", "横图", "横向"}:
+        candidate = "3:2"
+    elif candidate in {"portrait", "vertical", "竖图", "纵向"}:
+        candidate = "2:3"
+
+    ratio = gpt_image_aspect_value(candidate) or gpt_image_aspect_value(aspect_ratio) or 1.0
+    if not _supports_custom_gpt_image_size(model):
+        return _gpt_image2_size_by_ratio(ratio)
+    dimensions = parse_gpt_image_size(candidate)
+    if dimensions is not None:
+        return validate_gpt_image_size(*dimensions)
+    return gpt_image_size_for_aspect(ratio)
+
 
 def build_gpt_image2_payload(prompt: str, model: str = GPT_IMAGE2_MODEL_DEFAULT, size: str = None, aspect_ratio: str = "1:1", quality: str = None, output_format: str = None, n: int = 1, instructions: str = "", post_instructions: str = "", complexity: str = None) -> dict:
     """
     组装 gpt-image-2 请求体：/v1/images/generations(JSON) 与 /v1/images/edits(multipart) 共用同一份字段。
-    只保留上游真正认识的键（model / prompt / n / size / quality / output_format）。
+    `complexity` 仅随支持该字段的 GPT Image 2.6 模型发送。
     """
     prompt_parts = [str(instructions or "").strip(), str(prompt or "").strip(), str(post_instructions or "").strip()]
     try:
         n_val = int(n or 1)
     except (TypeError, ValueError):
         n_val = 1
+    model_name = str(model or GPT_IMAGE2_MODEL_DEFAULT).strip() or GPT_IMAGE2_MODEL_DEFAULT
     payload = {
-        "model": str(model or GPT_IMAGE2_MODEL_DEFAULT).strip() or GPT_IMAGE2_MODEL_DEFAULT,
+        "model": model_name,
         "prompt": "\n\n".join([part for part in prompt_parts if part]),
         "n": max(1, min(10, n_val)),
-        "size": normalize_gpt_image2_size(size=size, aspect_ratio=aspect_ratio, model=model),
+        "size": normalize_gpt_image2_size(size=size, aspect_ratio=aspect_ratio, model=model_name),
     }
     quality_text = str(quality or "").strip().lower()
     if quality_text in {"xhigh", "max"} and not supports_max_quality(payload["model"]):
@@ -1023,7 +1002,7 @@ def build_gpt_image2_payload(prompt: str, model: str = GPT_IMAGE2_MODEL_DEFAULT,
     if quality_text in GPT_IMAGE2_QUALITIES and quality_text != "auto":
         payload["quality"] = quality_text
     complexity_text = str(complexity or "").strip().lower()
-    if complexity_text not in {"", "auto"} and supports_gpt_image_complexity(payload["model"]):
+    if complexity_text not in {"", "auto"} and supports_gpt_image_complexity(model_name):
         if complexity_text not in GPT_IMAGE26_COMPLEXITIES:
             raise ValueError("GPT Image 2.6 的 complexity 必须是 low、medium 或 high。")
         payload["complexity"] = complexity_text
@@ -1848,7 +1827,7 @@ def generate_image_aigc2d_gpt(prompt: str, image_paths: list = None, model: str 
     aigc2d 的 gpt-image-2 专用通道（与 Gemini 的 /v1beta/models 通道完全分离）：
     - 纯文生图：POST {base}/v1/images/generations，JSON 请求
     - 所有带参考图请求（含 mode=generate）：POST {base}/v1/images/edits，multipart image[]，最多 16 张
-    - size 只有 3 档：1024x1024(方) / 1536x1024(横) / 1024x1536(竖)，不接受 auto 与自定义尺寸
+    - GPT Image 2 系列可传自定义尺寸；比例选项换算成约 1080p 的像素面积
     - 本通道不下发 background 与 input_fidelity；失败不切换接口重发
     - high 画质单张常见 3~5 分钟，超时取配置 timeout（默认 600s）
     - 返回 data[].b64_json（或无 b64 时的 data[].url），落盘后会另存一份服务器原始 JSON
@@ -1888,20 +1867,16 @@ def generate_image_aigc2d_gpt(prompt: str, image_paths: list = None, model: str 
         logger.error("配置文件 conf/config.json 中缺少 'api_key' 参数。")
         return []
 
-    # 尺寸优先级：显式 size 参数 > 配置 size 字段 > 按长宽比收敛；最终一定是 3 档之一
-    request_size = normalize_gpt_image2_size(
-        size=size or config.get("size"),
-        aspect_ratio=aspect_ratio, model=model or config.get("model") or GPT_IMAGE2_MODEL_DEFAULT,
-    )
+    request_model = str(model or config.get("model") or GPT_IMAGE2_MODEL_DEFAULT)
     request_quality = str(quality or default_gpt_image_quality(
-        model or config.get("model") or GPT_IMAGE2_MODEL_DEFAULT, config.get("quality"))).strip().lower()
+        request_model, config.get("quality"))).strip().lower()
     request_output_format = str(output_format or config.get("output_format", "") or "").strip().lower()
     request_n = n if n is not None else config.get("n", 1)
 
     payload = build_gpt_image2_payload(
         prompt=prompt,
-        model=str(model or config.get("model") or GPT_IMAGE2_MODEL_DEFAULT),
-        size=request_size,
+        model=request_model,
+        size=size or config.get("size"),
         aspect_ratio=aspect_ratio,
         quality=request_quality,
         output_format=request_output_format,
@@ -1936,7 +1911,8 @@ def generate_image_aigc2d_gpt(prompt: str, image_paths: list = None, model: str 
     request_url = resolve_images_endpoint(api_base, has_images=use_edits_mode, api_type=resolved_api_type)
     _emit(f"模式={'/images/edits' if use_edits_mode else '/images/generations'}"
           f"（参考图 {len(valid_image_paths)} 张）  尺寸={payload['size']}  "
-          f"画质={payload.get('quality', '服务端默认')}")
+          f"画质={payload.get('quality', '服务端默认')}"
+          + (f"  complexity={payload['complexity']}" if "complexity" in payload else ""))
 
     logger.info(f"=== 发起 gpt-image(aigc2d) API 请求  model={payload.get('model')} ===")
     logger.info(f"请求 URL: {request_url}")

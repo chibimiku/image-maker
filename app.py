@@ -1970,6 +1970,9 @@ class AppWindow(QWidget):
                 api_config.pop(key, None)
 
         raw_node = (config.get("apis") or {}).get(target_api_node) or {}
+        for field in ("quality", "complexity"):
+            if field in raw_node:
+                api_config[field] = raw_node[field]
         env_fields = self._env_owned_fields(target_api_node)
         for field in env_fields:
             if field not in raw_node:
