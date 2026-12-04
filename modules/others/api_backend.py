@@ -826,6 +826,8 @@ GPT_IMAGE2_MODEL_NOTES = {
     "gpt-image-2-c": "与 gpt-image-2 同款，按次计费通道",
     "gpt-image-2.6-sunburst": "ChatGPT Images 2.6（2026-11 新发布），偏精细；默认模型",
     "gpt-image-2.6-flare": "ChatGPT Images 2.6，偏快",
+    "gpt-image-2.6-sunburst-c": "aigc2d 的 Sunburst 2.6 通道，按令牌可见模型选择",
+    "gpt-image-2.6-flare-c": "aigc2d 的 Flare 2.6 通道，按令牌可见模型选择",
     "gpt-image-2.5-flare": "ChatGPT Images 2.5，偏快（垫图 1024x1536 medium 实测约 30s）",
     "gpt-image-2.5-flare-c": "2.5 flare 的按次计费通道",
     "gpt-image-2.5-sunburst": "ChatGPT Images 2.5，偏精细（同参数实测约 180s）",

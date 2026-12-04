@@ -522,6 +522,10 @@ def test_model_dropdown_lists_site_gpt_image_family(tab):
         "gpt-image-2.5-sunburst-c",
     ]
     assert "dall-e-3" in models
+    for alias in ("gpt-image-2.6-sunburst-c", "gpt-image-2.6-flare-c"):
+        assert alias in models
+        assert tab.model_combo.itemData(models.index(alias), Qt.ItemDataRole.ToolTipRole)
+        assert build_gpt_image2_payload("test", model=alias, complexity="low")["complexity"] == "low"
     assert tab.model_combo.currentText() == "gpt-image-2"
     assert tab.current_model() == "gpt-image-2"
 
