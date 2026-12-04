@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from modules.others import official_image_api as official
-from utils.styles import enabled_style_names
+from utils.styles import enabled_style_names, load_styles_file
 
 
 def main(argv=None):
@@ -27,7 +27,7 @@ def main(argv=None):
 
     provider = official.SEEDREAM
     try:
-        styles = json.loads((ROOT / "conf/config-styles.json").read_text(encoding="utf-8"))
+        styles = load_styles_file(ROOT / "conf/config-styles.json")
         if args.list_styles:
             print(json.dumps(enabled_style_names(styles), indent=2))
             return 0

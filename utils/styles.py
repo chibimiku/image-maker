@@ -11,10 +11,15 @@ config-styles.json 条目兼容两种格式：
 - MODE_PRIORITY:   参考优先（样式指令压缩为精简版，参考图主导画风）
 - MODE_INTERLEAVE: 图文交错（风格参考指令紧跟参考图之后）
 """
+import json
 import os
+from pathlib import Path
 
 from utils.prompt_loader import render_prompt_file
 
+_BUNDLED_STYLES_FILE = (
+    Path(__file__).resolve().parents[1] / "submodules" / "image-maker-artstyle" / "config-styles.json"
+)
 STYLE_REF_PROMPT_FILE = "style-ref-image.md"
 STYLE_REF_FALLBACK_PROMPT = (
     "You are now in Art Style Reference Mode. The attached image(s) are STYLE REFERENCES ONLY: "
@@ -455,8 +460,16 @@ def _is_gpt_image_api(api_type) -> bool:
     return "gpt" in text
 
 
+def load_styles_file(path):
+    """Read local presets when present, otherwise use the versioned submodule presets."""
+    try:
+        content = Path(path).read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        content = _BUNDLED_STYLES_FILE.read_text(encoding="utf-8-sig")
+    return json.loads(content)
+
+
 def save_styles_file(path, styles):
     """写回 config-styles.json（读旧 → 只改需要的键由调用方负责）。"""
-    import json
     with open(path, "w", encoding="utf-8") as f:
         json.dump(styles, f, ensure_ascii=False, indent=4)

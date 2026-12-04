@@ -70,7 +70,7 @@ from modules.video_generation.video_gen_tab import VideoGenWidget
 from modules.reference.tag_quick_ref_tab import TagQuickRefWidget
 from utils.image_upscale_runtime import normalize_upscale_options
 from utils.styles import (normalize_style_entry, build_style_entry, enabled_style_names,
-                          ref_image_valid)
+                          load_styles_file, ref_image_valid)
 _boot_stage("加载其它功能模块", 0.62)
 
 # 文本 / NSFW 两把密钥的统一解析（环境变量 > .env > conf/config.json）
@@ -1530,14 +1530,14 @@ class AppWindow(QWidget):
                 print(f"加载 {CONFIG_IMAGE_FILE} 失败: {e}")
 
     def load_styles_config(self):
-        if os.path.exists(CONFIG_STYLES_FILE):
-            try:
-                with open(CONFIG_STYLES_FILE, "r", encoding="utf-8") as f:
-                    loaded_styles = json.load(f)
-                    if loaded_styles:
-                        self.styles_data = loaded_styles
-            except Exception as e:
-                print(f"加载画风配置失败: {e}")
+        try:
+            loaded_styles = load_styles_file(CONFIG_STYLES_FILE)
+            if loaded_styles:
+                self.styles_data = loaded_styles
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as exc:
+            print(f"加载画风配置失败: {exc}")
         self.update_style_combos()
 
     def update_style_combos(self):

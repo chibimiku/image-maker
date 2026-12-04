@@ -2,6 +2,8 @@
 
 The official Seedream tab and `tools/seedream_gen.py` use the same assembler in `utils/seedream_style.py`.
 
+Initialize the reference submodule with `git submodule update --init`. When `conf/config-styles.json` is absent, the App and Seedream CLI read the pinned submodule's preset table and reference images. Set `ARK_API_KEY` or configure the official API locally to make a live request.
+
 For a new scene, the preset's full image guides the painted structure. The brief supplies the subject, setting, pose, framing and colours. Existing detail crops guide individual brush marks on the features present in the brief. The full image stays last, and its numbered role assigns it to visual treatment while Seedream builds the scene on a blank canvas.
 
 `tonal-rendering.json` describes each preset's light and dark masses, saturation and temperature relationships, and contrast placement. The assembler applies these to the brief's local colours and lighting conditions. Named hues in the style prompt or full image act as examples for those relationships.

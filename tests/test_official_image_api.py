@@ -9,6 +9,7 @@ from PIL import Image
 import pytest
 
 from modules.others import official_image_api as official
+from utils import styles as style_config
 from utils.style_reference import file_hash
 
 
@@ -303,6 +304,19 @@ def test_seedream_bundled_puracotte_and_text_only_satou_guides(tmp_path):
     satou, images = official.prepare_official_prompt(official.SEEDREAM, scene, [], styles, "satou_kuuki-style-v2")
     assert images == []
     assert "Hair painting: Model the locks in broad warm planes" in satou
+
+
+def test_style_loader_uses_pinned_presets_until_local_file_exists(monkeypatch, tmp_path):
+    local = tmp_path / "local.json"
+    bundled = tmp_path / "bundled.json"
+    bundled_styles = {"tinkle-style": {"ref_image": "submodules/image-maker-artstyle/references/tinkle.png"}}
+    bundled.write_text(json.dumps(bundled_styles), encoding="utf-8")
+    monkeypatch.setattr(style_config, "_BUNDLED_STYLES_FILE", bundled)
+    assert style_config.load_styles_file(local) == bundled_styles
+
+    local_styles = {"custom-style": {"prompt": "local brushwork"}}
+    local.write_text(json.dumps(local_styles), encoding="utf-8")
+    assert style_config.load_styles_file(local) == local_styles
 
 
 def test_settings_are_saved_per_provider_and_keep_other_nodes(monkeypatch, tmp_path):
