@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>H3 画风迁移实验 · 汇总（2026-11-22）</title>
+<style>
+  :root { --fg:#1a1a1a; --dim:#6b7280; --line:#e5e7eb; --accent:#2563eb; --bg:#fafafa; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.65 "Microsoft YaHei","PingFang SC",system-ui,sans-serif; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:28px 32px 22px; }
+  h1 { margin:0 0 6px; font-size:24px; }
+  h2 { margin:34px 0 12px; font-size:19px; padding-bottom:6px; border-bottom:1px solid var(--line); }
+  h3 { margin:22px 0 8px; font-size:15px; }
+  main { max-width:1280px; margin:0 auto; padding:0 32px 80px; }
+  .lead { color:var(--dim); max-width:900px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; margin:18px 0 4px; }
+  .kpi { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .kpi b { display:block; font-size:19px; }
+  .kpi span { color:var(--dim); font-size:12.5px; }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; font-size:13.5px; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { background:#f3f4f6; font-weight:600; }
+  tr:last-child td { border-bottom:none; }
+  .dim { color:var(--dim); font-size:12.5px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; }
+  .card { margin:0; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .card img { display:block; width:100%; height:auto; }
+  .card figcaption { padding:9px 11px 12px; font-size:13px; }
+  figure.wide { margin:16px 0 0; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  figure.wide img { display:block; margin:0 auto; max-width:100%; max-height:70vh; width:auto; height:auto; }
+  figure.wide figcaption { padding:8px 12px; font-size:12.5px; color:var(--dim); }
+  ul { padding-left:20px; } li { margin:5px 0; }
+  code { background:#f3f4f6; padding:1px 5px; border-radius:4px; font-size:12.5px; }
+  footer { color:var(--dim); font-size:12.5px; padding:24px 32px; border-top:1px solid var(--line); background:#fff; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>H3 Image 画风迁移实验 · 汇总（2026-11-22）</h1>
+  <p class="lead">105 个生成配置（h1–h113 分段 + 第一轮 7 组），固定底图、固定画风参考、固定种子 48126541。
+  问题是：<b>只靠参考图与文字，能不能把 tinkle 的画法搬到一张河边底图上</b>，以及三条技术路线各自值多少。</p>
+  <div class="kpis">
+    <div class="kpi"><b>0.7598</b><span>头部 CLIP 最高（路线② @ 当前配置；底图 0.7009，h94 为 0.7548，噪声级差异）</span></div>
+    <div class="kpi"><b>+0.317</b><span>CLIP-L 风格 Δ 最高（h81 人脸维度）</span></div>
+    <div class="kpi"><b>0.007</b><span>刘海缝隙最低（h41，底图 0.117）</span></div>
+    <div class="kpi"><b>≈0</b><span>路线①②③ 之间的差异（像素级）</span></div>
+  </div>
+</header>
+<main>
+
+<h2>一、三句话结论</h2>
+<ul>
+  <li><b>路线不构成变量</b>：①原生双参考、②画风图只进 Qwen、③RefMod 在像素级等效——③ 与 ① 的 RGB sha256 完全相同，② 只差 0.89–1.72/255。只有 ④（两图都不进 VAE）看得出差别，画面明显变软。</li>
+  <li><b>真正的杠杆是提示词维度与分辨率</b>：只写固有特征头部 0.722 → 加 config 人脸维度 0.751 → 2× 画布 + 竖眼条款 0.7548。跨度比路线差异大一个数量级。</li>
+  <li><b>reference ownership 在 H3 上没有增益</b>：按 identity/style 职责标注（H3 Studio 语义）后头部 0.740–0.741，叠加在既有条款上更掉到 0.728——标记越细，注意力越被"保留什么"占走。</li>
+</ul>
+
+<h2>二、路线对比</h2>
+<h3>五条路线归纳（各路线内部均值）</h3>
+<table>
+  <thead><tr><th>路线</th><th>组数</th><th>头部 CLIP（均值/峰值）</th><th>CLIP-L Δ</th><th>DINOv2 Δ</th><th>Gram↑</th><th>LPIPS</th><th>峰值组</th></tr></thead>
+  <tbody>
+<tr><td>①原生双参考</td><td>57</td><td>0.7221 <span class='dim'>/ 峰值 0.7548</span></td><td>+0.205</td><td>+0.111</td><td>+0.020</td><td>0.061</td><td class='dim'>h94-vertical-eye</td></tr>
+<tr><td>②底图进VAE/画风只进Qwen</td><td>1</td><td>0.7293 <span class='dim'>/ 峰值 0.7293</span></td><td>+0.339</td><td>+0.300</td><td>+0.067</td><td>0.207</td><td class='dim'>b-base-only</td></tr>
+<tr><td>③RefMod</td><td>5</td><td>0.7282 <span class='dim'>/ 峰值 0.7286</span></td><td>+0.347</td><td>+0.305</td><td>+0.064</td><td>0.207</td><td class='dim'>d-refmod</td></tr>
+<tr><td>④两图都不进VAE</td><td>2</td><td>0.7046 <span class='dim'>/ 峰值 0.7046</span></td><td>+0.369</td><td>+0.250</td><td>+0.034</td><td>0.151</td><td class='dim'>c-vision-only</td></tr>
+<tr><td>⑤局部重绘+回贴（禁用）</td><td>5</td><td>0.7177 <span class='dim'>/ 峰值 0.7275</span></td><td>+0.330</td><td>+0.191</td><td>-0.000</td><td>0.350</td><td class='dim'>tinkle-viewer-gaze-straight-bangs</td></tr>
+  </tbody>
+</table>
+<figure class="wide">
+  <a href="figures/sheet-routes.jpg" target="_blank"><img src="figures/sheet-routes.jpg" alt="路线对比"></a>
+  <figcaption>上两行：第一轮同条件（1× 画布、denoise 1.0）的 A/B/D/C 全图与眼部——A/B/D 几乎不可分，C 明显更软。
+  下两行：当前最优配置下 h94（路线①）/ h106（路线②）/ h107（路线③）与差异图（×8）。点图看原尺寸。</figcaption>
+</figure>
+<h3>同条件路线数据</h3>
+<table>
+  <thead><tr><th>组</th><th>头部 CLIP</th><th>CLIP-L Δ</th><th>LPIPS</th><th>说明</th></tr></thead>
+  <tbody>
+<tr><td>A 路线①原生双参考</td><td>0.7286</td><td>+0.349</td><td>0.2069</td><td class='dim'>1× 画布、denoise 1.0、无掩膜</td></tr>
+<tr><td>B 路线②画风图只进 Qwen</td><td>0.7293</td><td>+0.339</td><td>0.2069</td><td class='dim'>与 A 平均差 1.72/255</td></tr>
+<tr><td>D 路线③RefMod</td><td>0.7286</td><td>+0.349</td><td>0.2069</td><td class='dim'>与 A 逐像素相同</td></tr>
+<tr><td>C 路线④两图都不进 VAE</td><td>0.7046</td><td>+0.369</td><td>0.1508</td><td class='dim'>唯一看得出差别的路线</td></tr>
+<tr><td>路线② @ 当前配置</td><td>0.7598</td><td>+0.316</td><td>0.0532</td><td class='dim'>与 h94 平均差 0.89/255</td></tr>
+<tr><td>路线③ @ 当前配置</td><td>0.7548</td><td>+0.315</td><td>0.0528</td><td class='dim'>与 h94 逐像素相同</td></tr>
+  </tbody>
+</table>
+
+<h2>三、reference ownership（H3 Studio 语义）</h2>
+<p class="lead">角色词表 <code>identity / character / face / style / composition / pose / outfit / object / environment / color_palette / lighting / texture</code>，
+保留级别 <code>fully_preserved / partially_preserved / attribute_transfer / reference_only</code>。
+没有直接跑它整套 Director（自带 loader、routing 与 20 步采样档位会污染对比），而是把"职责 + 保留级别"的语义搬到固定的图（2× 画布 + 掩膜 + 6 步）上复现。</p>
+<table>
+  <thead><tr><th>组</th><th>头部 CLIP</th><th>CLIP-L Δ</th><th>LPIPS</th><th>说明</th></tr></thead>
+  <tbody>
+<tr><td>h94 无 ownership（当前最好）</td><td>0.7548</td><td>+0.315</td><td>0.0528</td><td class='dim'>—</td></tr>
+<tr><td>h110 ownership: style 专责</td><td>0.7412</td><td>+0.233</td><td>0.0580</td><td class='dim'>—</td></tr>
+<tr><td>h111 ownership: style+光照+材质</td><td>0.7405</td><td>+0.237</td><td>0.0545</td><td class='dim'>—</td></tr>
+<tr><td>h112 ownership: reference_only</td><td>0.7409</td><td>+0.260</td><td>0.0587</td><td class='dim'>—</td></tr>
+<tr><td>h113 ownership 叠加在 h94 条款上</td><td>0.7282</td><td>+0.244</td><td>0.0445</td><td class='dim'>—</td></tr>
+  </tbody>
+</table>
+<figure class="wide">
+  <a href="figures/sheet-ownership-eyes.jpg" target="_blank"><img src="figures/sheet-ownership-eyes.jpg" alt="ownership 眼部"></a>
+  <figcaption>眼部特写：ownership 三版眼裂明显比 h94 小、内侧露白更多；h113 叠加在 h94 条款上反而两头都不占。</figcaption>
+</figure>
+
+<h2>四、提示词演进（每步换来什么）</h2>
+<div class="grid">
+
+      <figure class="card">
+        <a href="assets/source-head.jpg" target="_blank"><img src="assets/source-head.jpg" alt="底图（内容参考）" loading="lazy"></a>
+        <figcaption><b>底图（内容参考）</b><br><span class="dim">1664×2496，固定内容基准</span><br>
+        头部 CLIP <b>—</b> · CLIP-L Δ <b>—</b> ·
+        LPIPS <b>—</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/a-native-head.jpg" target="_blank"><img src="assets/a-native-head.jpg" alt="A 路线①原生双参考" loading="lazy"></a>
+        <figcaption><b>A 路线①原生双参考</b><br><span class="dim">1× 画布、denoise 1.0、无掩膜</span><br>
+        头部 CLIP <b>0.7286</b> · CLIP-L Δ <b>+0.349</b> ·
+        LPIPS <b>0.2069</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/b-base-only-head.jpg" target="_blank"><img src="assets/b-base-only-head.jpg" alt="B 路线②画风图只进 Qwen" loading="lazy"></a>
+        <figcaption><b>B 路线②画风图只进 Qwen</b><br><span class="dim">与 A 平均差 1.72/255</span><br>
+        头部 CLIP <b>0.7293</b> · CLIP-L Δ <b>+0.339</b> ·
+        LPIPS <b>0.2069</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/d-refmod-head.jpg" target="_blank"><img src="assets/d-refmod-head.jpg" alt="D 路线③RefMod" loading="lazy"></a>
+        <figcaption><b>D 路线③RefMod</b><br><span class="dim">与 A 逐像素相同</span><br>
+        头部 CLIP <b>0.7286</b> · CLIP-L Δ <b>+0.349</b> ·
+        LPIPS <b>0.2069</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/c-vision-only-head.jpg" target="_blank"><img src="assets/c-vision-only-head.jpg" alt="C 路线④两图都不进 VAE" loading="lazy"></a>
+        <figcaption><b>C 路线④两图都不进 VAE</b><br><span class="dim">唯一看得出差别的路线</span><br>
+        头部 CLIP <b>0.7046</b> · CLIP-L Δ <b>+0.369</b> ·
+        LPIPS <b>0.1508</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/h70-head.jpg" target="_blank"><img src="assets/h70-head.jpg" alt="只写固有特征" loading="lazy"></a>
+        <figcaption><b>只写固有特征</b><br><span class="dim">CLIP-L Δ 0.148 / 头部 0.722</span><br>
+        头部 CLIP <b>—</b> · CLIP-L Δ <b>—</b> ·
+        LPIPS <b>—</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/h72-head.jpg" target="_blank"><img src="assets/h72-head.jpg" alt="从参考图量的数值规则" loading="lazy"></a>
+        <figcaption><b>从参考图量的数值规则</b><br><span class="dim">主反射与发丝高光开始落地</span><br>
+        头部 CLIP <b>—</b> · CLIP-L Δ <b>—</b> ·
+        LPIPS <b>—</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/h81-head.jpg" target="_blank"><img src="assets/h81-head.jpg" alt="config 人脸维度" loading="lazy"></a>
+        <figcaption><b>config 人脸维度</b><br><span class="dim">头部 0.7508，宝石虹膜成形</span><br>
+        头部 CLIP <b>—</b> · CLIP-L Δ <b>—</b> ·
+        LPIPS <b>—</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/h82-head.jpg" target="_blank"><img src="assets/h82-head.jpg" alt="反例：只写渲染/配色" loading="lazy"></a>
+        <figcaption><b>反例：只写渲染/配色</b><br><span class="dim">整张被染紫，Lab 漂移 7.87</span><br>
+        头部 CLIP <b>—</b> · CLIP-L Δ <b>—</b> ·
+        LPIPS <b>—</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/h93-head.jpg" target="_blank"><img src="assets/h93-head.jpg" alt="淡腮红 + 发下阴影" loading="lazy"></a>
+        <figcaption><b>淡腮红 + 发下阴影</b><br><span class="dim">紫调消失、发缘出现暗带</span><br>
+        头部 CLIP <b>—</b> · CLIP-L Δ <b>—</b> ·
+        LPIPS <b>—</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/h94-head.jpg" target="_blank"><img src="assets/h94-head.jpg" alt="竖眼型条款（当前最好）" loading="lazy"></a>
+        <figcaption><b>竖眼型条款（当前最好）</b><br><span class="dim">头部 0.7548 / CLIP-L Δ 0.315</span><br>
+        头部 CLIP <b>—</b> · CLIP-L Δ <b>—</b> ·
+        LPIPS <b>—</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/h105-head.jpg" target="_blank"><img src="assets/h105-head.jpg" alt="高光给数字" loading="lazy"></a>
+        <figcaption><b>高光给数字</b><br><span class="dim">主反射 8.6%、锐度 0.68</span><br>
+        头部 CLIP <b>—</b> · CLIP-L Δ <b>—</b> ·
+        LPIPS <b>—</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/h110-head.jpg" target="_blank"><img src="assets/h110-head.jpg" alt="ownership：style 专责" loading="lazy"></a>
+        <figcaption><b>ownership：style 专责</b><br><span class="dim">头部 0.7412</span><br>
+        头部 CLIP <b>—</b> · CLIP-L Δ <b>—</b> ·
+        LPIPS <b>—</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/h111-head.jpg" target="_blank"><img src="assets/h111-head.jpg" alt="ownership：style+光照+材质" loading="lazy"></a>
+        <figcaption><b>ownership：style+光照+材质</b><br><span class="dim">头部 0.7405</span><br>
+        头部 CLIP <b>—</b> · CLIP-L Δ <b>—</b> ·
+        LPIPS <b>—</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/h112-head.jpg" target="_blank"><img src="assets/h112-head.jpg" alt="ownership：reference_only" loading="lazy"></a>
+        <figcaption><b>ownership：reference_only</b><br><span class="dim">头部 0.7409</span><br>
+        头部 CLIP <b>—</b> · CLIP-L Δ <b>—</b> ·
+        LPIPS <b>—</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/h113-head.jpg" target="_blank"><img src="assets/h113-head.jpg" alt="ownership 叠加在 h94 上" loading="lazy"></a>
+        <figcaption><b>ownership 叠加在 h94 上</b><br><span class="dim">头部 0.7282，反而稀释</span><br>
+        头部 CLIP <b>—</b> · CLIP-L Δ <b>—</b> ·
+        LPIPS <b>—</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/h106-route2-hi-head.jpg" target="_blank"><img src="assets/h106-route2-hi-head.jpg" alt="路线② @ 当前配置" loading="lazy"></a>
+        <figcaption><b>路线② @ 当前配置</b><br><span class="dim">与 h94 平均差 0.89/255</span><br>
+        头部 CLIP <b>0.7598</b> · CLIP-L Δ <b>+0.316</b> ·
+        LPIPS <b>0.0532</b></figcaption>
+      </figure>
+
+      <figure class="card">
+        <a href="assets/h107-route3-hi-head.jpg" target="_blank"><img src="assets/h107-route3-hi-head.jpg" alt="路线③ @ 当前配置" loading="lazy"></a>
+        <figcaption><b>路线③ @ 当前配置</b><br><span class="dim">与 h94 逐像素相同</span><br>
+        头部 CLIP <b>0.7548</b> · CLIP-L Δ <b>+0.315</b> ·
+        LPIPS <b>0.0528</b></figcaption>
+      </figure>
+</div>
+
+<h2>五、指标口径</h2>
+<table>
+  <thead><tr><th>指标</th><th>定义</th><th>怎么读</th></tr></thead>
+  <tbody>
+    <tr><td>头部 CLIP</td><td>头部裁剪（330,0)-(1620,1520）与 tinkle 原画头部的 CLIP ViT-L/14 余弦</td><td>底图 0.7009，越高越像</td></tr>
+    <tr><td>CLIP-L 风格 Δ</td><td>cos(emb(候选)−emb(底图), emb(tinkle)−emb(底图))</td><td>内容归一的"往 tinkle 移动量"，0 = 底图</td></tr>
+    <tr><td>DINOv2 Δ</td><td>同一 Δ 口径，换 DINOv2 ViT-S/14</td><td>偏纹理，对整幅画风更敏感</td></tr>
+    <tr><td>Gram↑</td><td>ResNet50 layer2/3/4 归一化 Gram 距离相对底图的收敛量</td><td>经典风格统计量，不看内容</td></tr>
+    <tr><td>LPIPS</td><td>与底图的感知距离</td><td>越小越保真；1× 全重绘约 0.21，掩膜版约 0.04</td></tr>
+    <tr><td>刘海缝隙</td><td>刘海带内肤色像素占比</td><td>底图 0.117、tinkle 0.000、h41 0.007</td></tr>
+  </tbody>
+</table>
+<p class="dim">口径提醒：CLIP-L / DINOv2 的"全局"分只对整图重绘敏感，掩膜类结果在它上面接近 0——所以同时列头部 CLIP 与全图指标，避免单指标误判。</p>
+
+<h2>六、归档内容</h2>
+<ul>
+  <li><a href="process/h3-route-summary.docx">路线归纳报告（docx）</a> · <a href="process/h3-route-summary.md">md</a></li>
+  <li>分轮报告：<a href="process/h3-style-round7-report.md">第七轮（config 维度）</a> ·
+      <a href="process/h3-style-round8-report.md">第八轮（配色/发下阴影）</a> ·
+      <a href="process/h3-style-round9-report.md">第九轮（竖眼型）</a> ·
+      <a href="process/h3-style-round10-report.md">第十轮（相对表述与泛化）</a> ·
+      <a href="process/h3-style-round11-report.md">第十一轮（眼白与高光）</a></li>
+  <li>数据：<a href="data/lora-style-score.json">四族指标全量（99 组）</a> · <a href="data/eye-shape-v3.json">眼型</a> ·
+      <a href="data/eye-detail-spec.json">眼白/高光</a> · <a href="data/route-summary.json">路线统计</a> ·
+      <a href="data/style-routing-results.json">结果总档</a></li>
+  <li>脚本：<code>scripts/</code>（打分、眼型、路线统计、跑批、出图）</li>
+  <li>原始产物（266 个 PNG、15 GB）：<code>data/test-result/20261122/h3-image-4080/</code></li>
+</ul>
+</main>
+<footer>归档生成 2026-11-22 · 图片与文档均为本目录相对路径，整目录可直接拷走。</footer>
+</body>
+</html>

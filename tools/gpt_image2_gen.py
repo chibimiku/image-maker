@@ -326,7 +326,9 @@ def apply_saved_image_settings(args):
             setattr(args, key, saved.get(key, legacy.get(key)))
     if args.size == "auto-follow-input":
         from modules.others.api_backend import pick_gpt_image2_size_for_images
-        args.size = pick_gpt_image2_size_for_images(args.image)
+        api_type = GPT_IMAGE2_SITE_API_TYPES[args.site]
+        model = args.model or get_api_config(config_path=args.config, api_type=api_type).get("model")
+        args.size = pick_gpt_image2_size_for_images(args.image, model=model)
     if args.style is None and args.mode == "generate":
         args.style = node.get("style")
     if args.style == "默认(无附加)":

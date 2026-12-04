@@ -134,7 +134,7 @@ def test_dry_run_aigc2d_shows_generations_endpoint_and_payload(cli, config_path,
     assert code == cli.EXIT_OK
     out = capsys.readouterr().out
     assert "https://example.invalid/v1/images/generations" in out
-    assert '"size": "1024x1024"' in out      # auto 被收敛
+    assert '"size": "1440x1440"' in out
     assert "DRY-RUN" in out
 
 
@@ -218,7 +218,7 @@ def test_prompt_file_supports_size_override(cli, config_path, tmp_path, monkeypa
 
     prompt_file = tmp_path / "prompts.txt"
     prompt_file.write_text(
-        "# 注释行\n1024x1536|纵向构图\n1536x1024|横向构图\n普通一行\n",
+        "# 注释行\n9:16|纵向构图\n2304x1536|横向构图\n普通一行\n",
         encoding="utf-8",
     )
 
@@ -226,7 +226,7 @@ def test_prompt_file_supports_size_override(cli, config_path, tmp_path, monkeypa
 
     assert code == cli.EXIT_OK
     sizes = [item["json"]["size"] for item in captured]
-    assert sizes == ["1024x1536", "1536x1024", "1024x1536"]  # 最后一行用站点默认
+    assert sizes == ["1088x1920", "2304x1536", "1168x1760"]  # 最后一行用站点默认比例
     assert len(list((tmp_path / "data").rglob("*.png"))) == 3
 
 
@@ -321,3 +321,81 @@ def test_app_settings_style_routing_and_batch_reference_order(cli, config_path, 
     assert len(args.image) == 3 and args.image[0] == "content.png" and args.image[-1] == str(ref)
     for prompt, _ in batch:
         assert "Image 2: hair" in prompt and "Image 3: full style reference" in prompt
+
+
+def test_cli_style_applies_generation_rules_once_per_prompt(cli, config_path, tmp_path, capsys):
+    ref = tmp_path / "style.png"
+    ref.write_bytes(TINY_PNG)
+    styles_file = tmp_path / "styles.json"
+    styles_file.write_text(json.dumps({"sample": {
+        "prompt_gpt": "Edges: thin blue pencil",
+        "ref_image": str(ref),
+        "motif_enabled": True,
+        "motif_clauses": ["tiny ink flecks"],
+        "repaint_clauses": ["Edit-specific clause"],
+        "generation_rendering_clauses": ["Keep crisp seams on adjacent shapes."],
+    }}), encoding="utf-8")
+    subjects = ["wind rolling over grassy dunes", "two bicycles crossing a bridge"]
+    code = cli.main(["--config", config_path, "--styles-file", str(styles_file),
+                     "--style", "sample", "--prompt", subjects[0], "--prompt", subjects[1],
+                     "--dry-run"])
+    assert code == cli.EXIT_OK
+    output = capsys.readouterr().out
+    requests = [json.loads(line.split("请求体: ", 1)[1])
+                for line in output.splitlines() if "请求体: " in line]
+    assert len(requests) == 2 and output.count("参考图=1") == 2
+    for subject, request in zip(subjects, requests):
+        prompt = request["prompt"]
+        assert prompt.index("OPTIONAL STYLE MOTIFS") < prompt.index(subject) < prompt.index("RENDERING LANGUAGE")
+        assert prompt.count("tiny ink flecks") == 1
+        assert "Keep crisp seams on adjacent shapes." in prompt
+        assert "real occlusion" in prompt
+        assert "Edit-specific clause" not in prompt
+        assert "IMAGE ROLES" not in prompt
+
+
+@pytest.mark.parametrize("model, expected", [("gpt-image-2", "1920x1088"), ("gpt-image-1.5", "1536x1024")])
+def test_app_settings_auto_size_uses_selected_model(cli, config_path, tmp_path, model, expected):
+    from PIL import Image
+
+    image = tmp_path / "wide.png"
+    Image.new("RGB", (160, 90)).save(image)
+    config = json.loads(Path(config_path).read_text(encoding="utf-8"))
+    config["gpt_image2"] = {"size": "auto-follow-input"}
+    Path(config_path).write_text(json.dumps(config), encoding="utf-8")
+    args = cli.build_parser().parse_args(["--config", config_path, "--app-settings",
+                                         "--image", str(image), "--model", model])
+    cli.apply_saved_image_settings(args)
+    assert args.size == expected
+
+
+@pytest.mark.parametrize("mode, has_linework", [("generate", True), ("edit", False)])
+def test_cli_linework_uses_authoring_mode_without_preset(cli, config_path, tmp_path, capsys, mode, has_linework):
+    content = tmp_path / "input.png"
+    content.write_bytes(TINY_PNG)
+    assert cli.main(["--config", config_path, "--mode", mode, "--prompt", "a glass vase",
+                     "--image", str(content), "--dry-run"]) == cli.EXIT_OK
+    out = capsys.readouterr().out
+    assert ("/images/edits" in out) and ("real occlusion" in out) is has_linework
+
+
+@pytest.mark.parametrize("model", ["gpt-image-2.6-sunburst", "gpt-image-2.6-sunburst-c"])
+@pytest.mark.parametrize("complexity, expected", [("medium", "medium"), ("auto", None)])
+def test_cli_complexity_matches_dry_run_and_wire_payload(cli, config_path, tmp_path, monkeypatch, capsys,
+                                                       model, complexity, expected):
+    captured = []
+
+    def fake_post(url, **kwargs):
+        captured.append(kwargs["json"])
+        return _FakeResponse({"data": [{"b64_json": base64.b64encode(TINY_PNG).decode()}]})
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(api_backend, "http_post", fake_post)
+    args = ["--config", config_path, "--prompt", "test", "--model", model,
+            "--complexity", complexity]
+    assert cli.main([*args, "--dry-run"]) == cli.EXIT_OK
+    printed = capsys.readouterr().out
+    request_line = next(line.split("请求体: ", 1)[1] for line in printed.splitlines() if "请求体: " in line)
+    assert json.loads(request_line).get("complexity") == expected
+    assert cli.main(args) == cli.EXIT_OK
+    assert len(captured) == 1 and captured[0].get("complexity") == expected

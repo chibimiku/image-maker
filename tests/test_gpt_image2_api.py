@@ -26,9 +26,7 @@ from modules.image_generation.gpt_image2_tab import (
 from modules.others import api_backend
 from modules.others.api_backend import (
     GPT_IMAGE2_MAX_REFERENCE_IMAGES,
-    GPT_IMAGE2_SIZE_LANDSCAPE,
     GPT_IMAGE2_SIZE_PORTRAIT,
-    GPT_IMAGE2_SIZE_SQUARE,
     GPT_IMAGE2_SIZES,
     build_gpt_image2_payload,
     generate_image_aigc2d_gpt,
@@ -98,18 +96,17 @@ def qapp():
     return app
 
 
-# ---------------- 尺寸：aigc2d 通道只允许 3 档，永不 auto ----------------
+# ---------------- 尺寸 ----------------
 @pytest.mark.parametrize(
     "aspect_ratio, expected",
     [
-        ("1:1", GPT_IMAGE2_SIZE_SQUARE),
-        ("16:9", GPT_IMAGE2_SIZE_LANDSCAPE),
-        ("3:2", GPT_IMAGE2_SIZE_LANDSCAPE),
-        ("4:3", GPT_IMAGE2_SIZE_LANDSCAPE),
-        ("21:9", GPT_IMAGE2_SIZE_LANDSCAPE),
-        ("9:16", GPT_IMAGE2_SIZE_PORTRAIT),
-        ("2:3", GPT_IMAGE2_SIZE_PORTRAIT),
-        ("3:4", GPT_IMAGE2_SIZE_PORTRAIT),
+        ("1:1", "1440x1440"),
+        ("16:9", "1920x1088"),
+        ("3:2", "1760x1168"),
+        ("4:3", "1664x1248"),
+        ("9:16", "1088x1920"),
+        ("2:3", "1168x1760"),
+        ("3:4", "1248x1664"),
     ],
 )
 def test_normalize_size_from_aspect_ratio(aspect_ratio, expected):
@@ -118,15 +115,21 @@ def test_normalize_size_from_aspect_ratio(aspect_ratio, expected):
 
 @pytest.mark.parametrize(
     "size",
-    ["1024x1024", "1536x1024", "1024x1536", "square", "landscape", "portrait", "横图", "纵向"],
+    ["1024x1024", "1536x1024", "1024x1536", "2304x1536", "3840x2160", "2160x3840"],
 )
 def test_normalize_size_passthrough(size):
-    assert normalize_gpt_image2_size(size=size) in GPT_IMAGE2_SIZES
+    assert normalize_gpt_image2_size(size=size) == size
 
 
-def test_normalize_size_never_returns_auto_or_custom():
-    for raw in ("auto", "", None, "2048x2048", "3840x2160", "2160x3840", "garbage", "12x"):
-        assert normalize_gpt_image2_size(size=raw) in GPT_IMAGE2_SIZES
+def test_normalize_size_keeps_legacy_models_on_fixed_sizes():
+    for raw in ("auto", "4:3", "9:16", "2304x1536", "1024x1536", "landscape"):
+        assert normalize_gpt_image2_size(size=raw, model="gpt-image-1.5") in GPT_IMAGE2_SIZES
+
+
+@pytest.mark.parametrize("size", ["1920x1080", "512x512", "4096x2048", "3840x3840", "3840x1024"])
+def test_normalize_size_rejects_invalid_explicit_dimensions(size):
+    with pytest.raises(ValueError, match="尺寸 .* 无效"):
+        normalize_gpt_image2_size(size=size)
 
 
 # ---------------- 请求体 ----------------
@@ -266,7 +269,7 @@ def test_generation_without_reference_uses_json_generations(tmp_path, monkeypatc
 
     saved = api_backend.generate_image_aigc2d_gpt(
         prompt="一位少女站在海边",
-        size="auto",            # 上游不收 auto，必须被收敛
+        size="auto",
         aspect_ratio="2:3",
         quality="medium",
         output_format="png",
@@ -275,7 +278,7 @@ def test_generation_without_reference_uses_json_generations(tmp_path, monkeypatc
     )
 
     assert captured["url"] == "https://example.invalid/v1/images/generations"
-    assert captured["kwargs"]["json"]["size"] == GPT_IMAGE2_SIZE_PORTRAIT
+    assert captured["kwargs"]["json"]["size"] == "1168x1760"
     assert captured["kwargs"]["json"]["quality"] == "medium"
     assert "files" not in captured["kwargs"]
     assert len(saved) == 1
@@ -285,7 +288,9 @@ def test_generation_without_reference_uses_json_generations(tmp_path, monkeypatc
 
 def test_generation_with_reference_uses_multipart_edits(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(api_backend, "get_api_config", _fake_api_config)
+    monkeypatch.setattr(api_backend, "get_api_config", lambda **kwargs: {
+        **_fake_api_config(**kwargs), "quality": "xhigh", "complexity": "medium",
+    })
     ref_path = tmp_path / "ref.png"
     ref_path.write_bytes(TINY_PNG)
     captured = {}
@@ -300,14 +305,17 @@ def test_generation_with_reference_uses_multipart_edits(tmp_path, monkeypatch):
     saved = api_backend.generate_image_aigc2d_gpt(
         prompt="把背景换成日落海滩",
         image_paths=[str(ref_path)],
+        size="2304x1536",
         aspect_ratio="2:3",
         save_sub_dir="gpt-image-2-test",
         file_prefix="unit-edit",
     )
 
     assert captured["url"] == "https://example.invalid/v1/images/edits"
-    assert captured["kwargs"]["data"]["size"] == GPT_IMAGE2_SIZE_PORTRAIT
+    assert captured["kwargs"]["data"]["size"] == "2304x1536"
     assert captured["kwargs"]["data"]["model"] == api_backend.GPT_IMAGE2_MODEL_DEFAULT
+    assert captured["kwargs"]["data"]["quality"] == "xhigh"
+    assert captured["kwargs"]["data"]["complexity"] == "medium"
     assert captured["kwargs"]["files"][0][0] == "image[]"
     assert len(saved) == 1
 
@@ -402,16 +410,13 @@ def test_tab_has_two_sites_with_per_site_sizes(tab):
     assert tab.mode_combo.count() == len(MODE_CHOICES)
     assert [tab.mode_combo.itemText(i) for i in range(tab.mode_combo.count())] == list(MODE_CHOICES)
     assert MODE_REPAINT in MODE_CHOICES
-    # aigc2d 站点只给 3 档
     assert tab.current_site() == SITE_AIGC2D
     size_values = [tab.size_combo.itemData(i) for i in range(tab.size_combo.count())]
-    # aigc2d：三档固定尺寸 + 「自动（跟随参考图比例）」
-    assert [v for v in size_values if v in GPT_IMAGE2_SIZES] == list(GPT_IMAGE2_SIZES)
-    assert tab.SIZE_FOLLOW_INPUT in size_values
+    assert size_values == [tab.SIZE_FOLLOW_INPUT, "16:9", "3:2", "4:3", "1:1", "3:4", "2:3", "9:16"]
 
 
 def test_tab_loads_per_site_defaults(tab):
-    assert tab.size_combo.currentData() == GPT_IMAGE2_SIZE_PORTRAIT
+    assert tab.size_combo.currentData() == "2:3"
     assert tab.quality_combo.currentData() == "medium"
     assert tab.n_spin.value() == 3
 
@@ -660,7 +665,7 @@ def test_aigc2d_request_uses_aigc2d_backend(tab, tmp_path):
 
     assert backend is generate_image_aigc2d_gpt
     assert params["api_type"] == "aigc-2d-gpt"
-    assert params["size"] == GPT_IMAGE2_SIZE_PORTRAIT
+    assert params["size"] == "1168x1760"
     assert params["quality"] == "medium"
     assert params["n"] == 3
     assert params["mode"] == "edit"
@@ -760,7 +765,7 @@ def test_legacy_flat_config_node_is_migrated(qapp, tmp_path, monkeypatch):
     config_path = _write_tab_config(tmp_path, legacy)
     monkeypatch.setattr(gpt_image2_tab, "CONFIG_IMAGE_FILE", str(config_path))
     widget = GptImage2Widget()
-    assert widget.size_combo.currentData() == GPT_IMAGE2_SIZE_LANDSCAPE
+    assert widget.size_combo.currentData() == "3:2"
     assert widget.quality_combo.currentData() == "low"
     assert widget.output_format_combo.currentText() == "webp"
     assert widget.n_spin.value() == 2
@@ -1744,6 +1749,33 @@ def test_style_with_content_image_adds_role_block_and_orders_style_ref_last(tab,
     assert params["image_paths"][-1] == style_ref_image(tab._styles_data, "tid")
 
 
+def test_tab_generation_uses_style_motif_and_derived_linework(tab, tmp_path):
+    ref = tmp_path / "ref.png"
+    ref.write_bytes(TINY_PNG)
+    entry = {
+        "prompt_gpt": "Edges: soft charcoal strokes",
+        "ref_image": str(ref),
+        "motif_enabled": True,
+        "motif_clauses": ["flecks of charcoal"],
+    }
+    tab._styles_data["linework-test"] = entry
+    tab.style_combo.addItem("linework-test")
+    tab.style_combo.setCurrentText("linework-test")
+    tab.mode_combo.setCurrentText(MODE_GENERATE)
+    tab.prompt_edit.setPlainText("A hillside village seen through morning mist.")
+    _backend, params = tab.build_request()
+    assert params["mode"] == "edit" and params["image_paths"] == [str(ref)]
+    assert params["prompt"].count("OPTIONAL STYLE MOTIFS") == 1
+    assert "Render contours with soft charcoal strokes" in params["prompt"]
+    assert "soft or lost edge" in params["prompt"]
+    assert params["prompt"].index("morning mist") < params["prompt"].index("RENDERING LANGUAGE")
+
+    entry["motif_enabled"] = False
+    assert "OPTIONAL STYLE MOTIFS" not in tab.build_request()[1]["prompt"]
+    tab.mode_combo.setCurrentText(MODE_EDIT)
+    assert "RENDERING LANGUAGE" not in tab.build_request()[1]["prompt"]
+
+
 def test_running_character_reference_and_style_have_matching_ui_and_request(tab, tmp_path, monkeypatch):
     person = tmp_path / "character.png"
     person.write_bytes(TINY_PNG)
@@ -2002,15 +2034,23 @@ def test_style_only_no_content_image_skips_role_block(tab):
     assert params["image_paths"] and params["image_paths"][-1] == style_ref_image(tab._styles_data, "tid")
 
 
-def test_style_none_keeps_prompt_and_images_as_is(tab, tmp_path):
+@pytest.mark.parametrize("mode", [MODE_GENERATE, MODE_EDIT])
+def test_style_none_applies_linework_only_when_generating(tab, tmp_path, mode):
     from modules.image_generation.gpt_image2_tab import STYLE_NONE
+    from PIL import Image
+
     user_img = tmp_path / "user2.png"
-    user_img.write_bytes(TINY_PNG)
+    Image.new("RGB", (64, 64)).save(user_img)
+    tab.mode_combo.setCurrentText(mode)
     tab.image_grid.add_paths([str(user_img)])
     tab.style_combo.setCurrentText(STYLE_NONE)
     tab.prompt_edit.setPlainText("plain prompt text")
     _backend, params = tab.build_request()
-    assert params["prompt"] == "plain prompt text"
+    if mode == MODE_GENERATE:
+        assert params["prompt"].startswith("plain prompt text\n\nRENDERING LANGUAGE:")
+        assert "real occlusion" in params["prompt"]
+    else:
+        assert params["prompt"] == "plain prompt text"
     assert params["image_paths"] == [str(user_img)]
 
 
@@ -2132,9 +2172,9 @@ def test_pick_size_follows_input_orientation(tmp_path):
         cv2.imwrite(str(p), np.full((h, w, 3), 200, np.uint8))
         return str(p)
 
-    assert pick_gpt_image2_size_for_images([_img("wide.png", 1600, 900)]) == "1536x1024"
-    assert pick_gpt_image2_size_for_images([_img("tall.png", 900, 1600)]) == "1024x1536"
-    assert pick_gpt_image2_size_for_images([_img("sq.png", 1000, 1000)]) == "1024x1024"
+    assert pick_gpt_image2_size_for_images([_img("wide.png", 1600, 900)]) == "1920x1088"
+    assert pick_gpt_image2_size_for_images([_img("tall.png", 900, 1600)]) == "1088x1920"
+    assert pick_gpt_image2_size_for_images([_img("sq.png", 1000, 1000)]) == "1440x1440"
     assert pick_gpt_image2_size_for_images([], fallback="1024x1536") == "1024x1536"
 
 
@@ -2157,7 +2197,7 @@ def test_resolve_request_size_uses_reference_orientation(tab, tmp_path):
         if hasattr(grid, method):
             getattr(grid, method)([str(wide)])
             break
-    assert tab.resolve_request_size() == "1536x1024"
+    assert tab.resolve_request_size() == "1920x1088"
 
 
 # ---------------- 后处理流水线（结构线叠加 / 局部重绘）勾选框 ----------------
@@ -2351,7 +2391,9 @@ def test_sunburst_default_preserves_configured_and_autodl_model(tmp_path, monkey
     assert api_backend.default_gpt_image_model("autodl") == "gpt-image-2"
     assert build_gpt_image2_payload("test")["model"] == "gpt-image-2.6-sunburst"
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(api_backend, "get_api_config", lambda **k: dict(_fake_api_config(), model="gpt-image-2"))
+    monkeypatch.setattr(api_backend, "get_api_config", lambda **k: dict(
+        _fake_api_config(), model="gpt-image-2", complexity="medium",
+    ))
     calls = []
     def post(url, **kwargs):
         calls.append(kwargs["json"])
@@ -2359,6 +2401,7 @@ def test_sunburst_default_preserves_configured_and_autodl_model(tmp_path, monkey
     monkeypatch.setattr(api_backend, "http_post", post)
     api_backend.generate_image_aigc2d_gpt(prompt="test")
     assert len(calls) == 1 and calls[0]["model"] == "gpt-image-2"
+    assert "complexity" not in calls[0]
 
 
 def test_openai_root_url_routes_by_images():
@@ -2399,7 +2442,7 @@ def test_debug_channel_keeps_composed_prompt_and_final_references(tmp_path, monk
         get_styles=lambda: {}, main_style_combo=SimpleNamespace(currentText=lambda: "test"),
         _effective_style_ref_image=lambda: (str(ref), "test"),
         style_mode_combo=SimpleNamespace(effective_mode=lambda *a: "priority"),
-        _resolve_aspect_ratio=lambda: "2:3", post_pipeline_check=SimpleNamespace(isChecked=lambda: False),
+        _resolve_aspect_ratio=lambda: "4:3", post_pipeline_check=SimpleNamespace(isChecked=lambda: False),
         generate_btn=control, cancel_btn=control, status_label=label, preview_label=label,
         _append_log=lambda *a: None, on_image_finished=lambda *a: None,
         prompt_optimizer=SimpleNamespace(refresh=lambda: None))
@@ -2408,3 +2451,4 @@ def test_debug_channel_keeps_composed_prompt_and_final_references(tmp_path, monk
     assert captured["prompt"] == "composed style and content"
     assert captured["request_kwargs"]["image_paths"] == [str(ref)]
     assert captured["request_kwargs"]["model"] == "gpt-image-2.5-sunburst"
+    assert captured["request_kwargs"]["size"] == "1664x1248"

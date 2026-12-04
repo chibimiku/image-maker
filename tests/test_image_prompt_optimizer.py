@@ -110,9 +110,9 @@ class PromptOptimizerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(gpt, "CONFIG_IMAGE_FILE", str(Path(tmp) / "config.json")), patch.object(gemini, "SINGLE_DEBUG_UI_STATE_FILE", str(Path(tmp) / "state.json")):
             Path(tmp, "config.json").write_text("{}", encoding="utf-8")
             widget = gpt.GptImage2Widget(); widget.prompt_edit.setPlainText("Halloween")
-            widget.size_combo.setCurrentIndex(widget.size_combo.findData("1536x1024"))
+            widget.size_combo.setCurrentIndex(widget.size_combo.findData("3:2"))
             self.assertTrue(widget.optimize_prompt_btn.isEnabled())
-            self.assertEqual(widget._prompt_optimizer_context()["size"], "1536x1024")
+            self.assertEqual(widget._prompt_optimizer_context()["size"], "1760x1168")
             widget.mode_combo.setCurrentText(gpt.MODE_REPAINT); self.assertFalse(widget.optimize_prompt_btn.isEnabled()); widget.close()
             widget = gemini.SingleGenDebugWidget(lambda: ("", "", "", "aigc2d"), lambda: {}, lambda: None)
             widget.prompt_edit.setPlainText("Halloween"); widget.aspect_ratio_combo.setCurrentText("16:9")

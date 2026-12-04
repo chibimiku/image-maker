@@ -16,13 +16,9 @@ Step 1 的 vision 把横向图写成 "a balanced vertical tableau"，Step 2 的�
 画风参考图的朝向永远不参与 —— 它只提供画法，不提供画幅。
 """
 import re
+from fractions import Fraction
 
-# gpt-image-2 的三档尺寸 → (朝向词, 比例词)
-SIZE_LABELS = {
-    "1024x1536": ("Vertical", "2:3"),
-    "1536x1024": ("Horizontal", "3:2"),
-    "1024x1024": ("Square", "1:1"),
-}
+from utils.gpt_image_size import gpt_image_aspect_value, nearest_gpt_image_aspect, parse_gpt_image_size
 
 _PORTRAIT_RATIOS = ("2:3", "3:4", "3:5", "5:8", "9:16", "1:2", "2:5")
 _LANDSCAPE_RATIOS = ("3:2", "4:3", "5:3", "5:2", "8:5", "16:9", "2:1")
@@ -43,25 +39,21 @@ def aspect_label(size: str = "", ratio: str = "") -> tuple:
     只认「事实」（实测尺寸 / 实测比例），不认描述文本里写的画幅 —— 后者正是要被替换的。
     """
     candidate = str(size or "").strip().lower().replace(" ", "")
-    if candidate in SIZE_LABELS:
-        return SIZE_LABELS[candidate]
-
     text = str(ratio or "").strip()
-    if not text and ":" in candidate:
+    dimensions = parse_gpt_image_size(candidate) or parse_gpt_image_size(text)
+    if dimensions:
+        width, height = dimensions
+        if not width or not height:
+            return "", ""
+        preset = nearest_gpt_image_aspect(f"{width}x{height}")
+        nominal = gpt_image_aspect_value(preset)
+        if abs(width / height / nominal - 1) <= 0.01:
+            text = preset
+        else:
+            fraction = Fraction(width, height).limit_denominator(16)
+            text = f"{fraction.numerator}:{fraction.denominator}"
+    elif not text and ":" in candidate:
         text = candidate          # 调用方把比例写在 size 参数里（如 "16:9"）也认
-    if not text:
-        return "", ""
-    if "x" in text.lower() and ":" not in text:
-        width_text, _, height_text = text.lower().partition("x")
-        try:
-            width_val, height_val = float(width_text), float(height_text)
-        except ValueError:
-            return "", ""
-        if width_val <= 0 or height_val <= 0:
-            return "", ""
-        if abs(width_val - height_val) <= 0.02 * max(width_val, height_val):
-            return "Square", "1:1"
-        return ("Landscape", "3:2") if width_val > height_val else ("Portrait", "2:3")
 
     if ":" not in text:
         return "", ""

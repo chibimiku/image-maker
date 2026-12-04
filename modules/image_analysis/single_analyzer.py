@@ -19,6 +19,7 @@ from PyQt6.QtCore import QUrl
 from modules.others.api_backend import (generate_image_whatai, generate_image_aigc2d,
                                         generate_image_minimax_h3, is_minimax_h3_api,
                                         GPT_IMAGE2_MODEL_DEFAULT)
+from utils.gpt_image_size import GPT_IMAGE_ASPECT_RATIOS, nearest_gpt_image_aspect
 from utils.booru_tags import normalize_booru_tags, filter_facial_degrading_tags, filter_facial_degrading_from_text
 from utils.wd14_tagger import predict_local_booru_tags, merge_prompt_with_local_booru_tags, merge_prompt_with_pixiv_tag_hints
 from utils.styles import (style_prompt, style_ref_image, ref_image_valid, build_ref_gen_params,
@@ -75,7 +76,7 @@ ANALYSIS_GPT_UI_DEFAULTS = {"channel": "gpt-image", "repaint": True, "structure"
                             "regions": list(STABLE_LOCAL_REGIONS),
                             "quality": "max",
                             "size_follow_input": True,
-                            "first_pass_size": "1024x1536",   # 取消「跟随输入图」后用的手动档
+                            "first_pass_size": "2:3",   # 取消「跟随输入图」后用的手动比例
                             "tone": False, "tone_target": "style", "ink": False,
                             # 「衣装重绘」：gpt 链最后一道 Gemini 重绘（专用固件），
                             # 只重画角色全部衣装、解决细节散乱（用户 2026-10-07 要求，默认开）
@@ -601,7 +602,7 @@ def calculate_closest_aspect_ratio(image_source):
         return "1:1" # 发生异常时默认返回 1:1
 
 
-def resolve_gpt_first_pass_size(prompt_context=None, analysis_result=None, current_source_path=""):
+def resolve_gpt_first_pass_size(prompt_context=None, analysis_result=None, current_source_path="", *, model=None):
     """Resolve the GPT first-pass size from the analyzed content, never the style image.
 
     ``request_payload.image_paths`` contains the style reference, so using that list to
@@ -623,18 +624,18 @@ def resolve_gpt_first_pass_size(prompt_context=None, analysis_result=None, curre
     ]
     for source_path in source_candidates:
         if source_path and os.path.isfile(source_path):
-            return pick_gpt_image2_size_for_images([source_path])
+            return pick_gpt_image2_size_for_images([source_path], model=model)
 
     aspect_ratio = str(
         prompt_context.get("aspect_ratio")
         or analysis_result.get("aspect_ratio")
         or "1:1"
     ).strip() or "1:1"
-    return normalize_gpt_image2_size(aspect_ratio=aspect_ratio)
+    return normalize_gpt_image2_size(size=nearest_gpt_image_aspect(aspect_ratio), model=model)
 
 
 def resolve_first_pass_size_for_task(prompt_context=None, analysis_result=None, current_source_path="",
-                                     follow_input: bool = True, manual_size: str = "") -> tuple:
+                                     follow_input: bool = True, manual_size: str = "", *, model=None) -> tuple:
     """本次首图的 ``(尺寸, 来源说明)``：**用户手动选的尺寸优先**。
 
     界面上的「跟随输入图」勾掉后以手动档为准，不再回头去看输入图或分析产物 —— 用户既然手动
@@ -644,8 +645,8 @@ def resolve_first_pass_size_for_task(prompt_context=None, analysis_result=None, 
     manual = str(manual_size or "").strip()
     if not follow_input and manual:
         from modules.others.api_backend import normalize_gpt_image2_size
-        return normalize_gpt_image2_size(size=manual), "手动指定"
-    return resolve_gpt_first_pass_size(prompt_context, analysis_result, current_source_path), "按输入图比例"
+        return normalize_gpt_image2_size(size=manual, model=model), "手动指定"
+    return resolve_gpt_first_pass_size(prompt_context, analysis_result, current_source_path, model=model), "按输入图比例"
 
 def _looks_like_base64_text(value: str) -> bool:
     if not isinstance(value, str):
@@ -2039,7 +2040,7 @@ class GptImageGenWorkerThread(QThread):
     log_signal = pyqtSignal(str)
     finish_signal = pyqtSignal(list)
 
-    def __init__(self, request_payload, steps=None, firmware="", size="1024x1536", quality=None,
+    def __init__(self, request_payload, steps=None, firmware="", size="2:3", quality=None,
                  output_format="png", file_prefix=None, model_name=None, api_type="aigc-2d-gpt",
                  mode="generate", style_ref_path="", style_clauses=None, analysis_result=None,
                  checkpoint_path="", restart_stage=""):
@@ -2047,12 +2048,12 @@ class GptImageGenWorkerThread(QThread):
         self.request_payload = dict(request_payload or {})
         self.steps = dict(steps or {})
         self.firmware = str(firmware or "")
-        self.size = size
         self.output_format = output_format
         self.file_prefix = str(file_prefix or "").strip()
-        from modules.others.api_backend import get_api_config, default_gpt_image_quality
+        from modules.others.api_backend import get_api_config, default_gpt_image_quality, normalize_gpt_image2_size
         api_cfg = get_api_config(api_type=api_type)
         self.model_name = model_name or api_cfg.get("model") or GPT_IMAGE2_MODEL_DEFAULT
+        self.size = normalize_gpt_image2_size(size=size, model=self.model_name)
         self.quality = quality or default_gpt_image_quality(self.model_name, api_cfg.get("quality"))
         self.api_type = api_type
         # Backend routes by final attachments: images -> edits, text only -> generations.
@@ -3072,21 +3073,16 @@ class SingleAnalyzerWidget(QWidget):
         self.gpt_size_follow_cb = QCheckBox("跟随输入图")
         self.gpt_size_follow_cb.setChecked(True)
         self.gpt_size_follow_cb.setToolTip(
-            "勾上：按**输入图的实际比例**挑 gpt-image-2 的三档尺寸\n"
-            "（横图 → 1536x1024，竖图 → 1024x1536，方图 → 1024x1024）。\n"
-            "画风参考图的朝向不参与 —— 它只提供画法，不决定画幅。\n"
-            "取消勾选：用右边的尺寸下拉手动指定，以你选的那个为准。"
+            "按输入图选最接近的画幅，GPT Image 2 系列按约 207 万像素计算尺寸。\n"
+            "取消勾选后，可用右侧下拉菜单指定比例。"
         )
         q_row.addWidget(self.gpt_size_follow_cb)
 
-        # 手动尺寸档：取消「跟随输入图」后生效。默认仍是 1024x1536，与取消勾选的历史行为一致。
         self.gpt_size_combo = QComboBox()
-        for _label, _val, _tip in (("1024x1536 竖版", "1024x1536", "竖构图 2:3"),
-                                   ("1536x1024 横版", "1536x1024", "横构图 3:2"),
-                                   ("1024x1024 方版", "1024x1024", "正方形 1:1")):
-            self.gpt_size_combo.addItem(_label, _val)
-            self.gpt_size_combo.setItemData(self.gpt_size_combo.count() - 1, _tip, 3)  # Qt.ToolTipRole
-        self.gpt_size_combo.setToolTip("手动指定首图尺寸（取消左侧「跟随输入图」后生效）。")
+        for ratio in GPT_IMAGE_ASPECT_RATIOS:
+            self.gpt_size_combo.addItem(ratio, ratio)
+        self.gpt_size_combo.setCurrentIndex(self.gpt_size_combo.findData("2:3"))
+        self.gpt_size_combo.setToolTip("手动指定首图比例（取消左侧「跟随输入图」后生效）。")
         self.gpt_size_combo.setMaximumWidth(128)
         q_row.addWidget(self.gpt_size_combo)
 
@@ -5153,8 +5149,8 @@ class SingleAnalyzerWidget(QWidget):
         # 局部重绘已停用：老配置里写着 True 也强制关掉
         self.gpt_pp_local.setChecked(False)
         self.gpt_size_follow_cb.setChecked(bool(state.get("size_follow_input", True)))
-        # 老配置只有「尺寸跟随输入图」勾选框：当时取消勾选就等于固定 1024x1536，这里照旧迁移。
-        _size_idx = self.gpt_size_combo.findData(str(state.get("first_pass_size") or "1024x1536"))
+        size_ratio = nearest_gpt_image_aspect(state.get("first_pass_size")) or "2:3"
+        _size_idx = self.gpt_size_combo.findData(size_ratio)
         if _size_idx >= 0:
             self.gpt_size_combo.setCurrentIndex(_size_idx)
         self._sync_gpt_size_controls()
@@ -5203,7 +5199,7 @@ class SingleAnalyzerWidget(QWidget):
             "regions": regions,
             "quality": str(self.gpt_quality_combo.currentData() or "high"),
             "size_follow_input": bool(self.gpt_size_follow_cb.isChecked()),
-            "first_pass_size": str(self.gpt_size_combo.currentData() or "1024x1536"),
+            "first_pass_size": str(self.gpt_size_combo.currentData() or "2:3"),
             "tone": bool(self.gpt_pp_tone.isChecked()),
             "tone_target": str(self.gpt_pp_tone_target.currentData() or "style"),
             "ink": bool(self.gpt_pp_ink.isChecked()),
@@ -5290,6 +5286,7 @@ class SingleAnalyzerWidget(QWidget):
         basic = getattr(self, "gpt_basic_controls", None)
         if basic is not None:
             basic.setVisible(active)
+            self.workflow_controls.set_complexity_target(active=active)
         advanced = getattr(self, "gpt_advanced_toggle", None)
         for name in ("gpt_pp_row", "gpt_param_row"):
             row = getattr(self, name, None)
@@ -5431,6 +5428,9 @@ class SingleAnalyzerWidget(QWidget):
         # 由 build_first_pass_request 按**本次生效尺寸**改写正文。手动指定优先，画风参考图永不参与。
         follow_cb = getattr(self, "gpt_size_follow_cb", None)
         size_combo = getattr(self, "gpt_size_combo", None)
+        from modules.others.api_backend import get_api_config
+        gpt_cfg = get_api_config(api_type="aigc-2d-gpt")
+        model = gpt_cfg.get("model") or GPT_IMAGE2_MODEL_DEFAULT
         if follow_cb is None and size_combo is None:
             size, size_source = None, "控件缺失，沿用线程默认"
         else:
@@ -5438,7 +5438,8 @@ class SingleAnalyzerWidget(QWidget):
                 prompt_context, analysis_result,
                 self.image_source if isinstance(self.image_source, str) else "",
                 follow_input=(follow_cb is None or follow_cb.isChecked()),
-                manual_size=str(size_combo.currentData() or "") if size_combo is not None else "")
+                manual_size=str(size_combo.currentData() or "") if size_combo is not None else "",
+                model=model)
 
         # 首图请求统一从 build_first_pass_request 组装（画风说明 + 内容锚 + 排除句 + 渲染语言条款）。
         # 这里以前自己拼、漏传 extra_clauses，导致 GUI 首图永远没有 RENDERING LANGUAGE 段
@@ -5480,8 +5481,7 @@ class SingleAnalyzerWidget(QWidget):
         # 超时按「一道工序一份」算：首图 + 每道工序各给一份（用户要求：不要总体 120s 掐掉整条链）
         step_timeout = int(timeout_seconds or 120)
         timeout_budget = self._pipeline_timeout_budget(step_timeout, steps, request_payload)
-        from modules.others.api_backend import get_api_config
-        gpt_timeout = int(get_api_config(api_type="aigc-2d-gpt").get("timeout") or 600)
+        gpt_timeout = int(gpt_cfg.get("timeout") or 600)
         self.log_msg(f"[gpt 通道] 单次 GPT 请求超时 {gpt_timeout} 秒；界面总预算 {timeout_budget} 秒（含允许的重试、工序与收尾）。")
         firmware = ""
         if steps.get("repaint", {}).get("enabled") or steps.get("local", {}).get("enabled"):
@@ -5499,7 +5499,7 @@ class SingleAnalyzerWidget(QWidget):
 
         thread = GptImageGenWorkerThread(
             request_payload=request_payload, steps=steps, firmware=firmware,
-            quality=quality, file_prefix=task_hash or "analysis-gpt",
+            quality=quality, file_prefix=task_hash or "analysis-gpt", model_name=model,
             mode=str(self.gpt_first_pass_mode.currentData() or "generate"),
             style_ref_path=ref,
             style_clauses=style_clauses,

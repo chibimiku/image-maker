@@ -23,6 +23,10 @@ def load_settings(config=None, config_path=None):
     result["same_as_gemini"] = node.get("same_as_gemini", not result["dedicated_key_enabled"]) is True
     result["dedicated_key_enabled"] = not result["same_as_gemini"]
     result["base_url"] = str(node.get("base_url") or "").strip()
+    apis = config.get("apis") if isinstance(config, dict) else None
+    gpt_api = apis.get("aigc-2d-gpt") if isinstance(apis, dict) else None
+    gpt_api = gpt_api if isinstance(gpt_api, dict) else {}
+    result["complexity"] = str(gpt_api.get("complexity") or "auto").strip().lower()
     try:
         result["timeout_seconds"] = max(30, min(3600, int(node.get("timeout_seconds", 600))))
     except (TypeError, ValueError):
@@ -43,7 +47,18 @@ def save_settings(changes, config_path=None):
         node["base_url"] = str(changes["base_url"] or "").strip()
     if "timeout_seconds" in changes:
         node["timeout_seconds"] = max(30, min(3600, int(changes["timeout_seconds"])))
-    config[NODE] = node
+    if "complexity" in changes:
+        from modules.others.api_backend import GPT_IMAGE26_COMPLEXITIES
+        complexity = changes["complexity"]
+        if complexity not in ("auto", *GPT_IMAGE26_COMPLEXITIES):
+            raise ValueError("complexity 必须为 auto、low、medium 或 high。")
+        apis = dict(config.get("apis") or {})
+        gpt_api = dict(apis.get("aigc-2d-gpt") or {})
+        gpt_api["complexity"] = complexity
+        apis["aigc-2d-gpt"] = gpt_api
+        config["apis"] = apis
+    if node:
+        config[NODE] = node
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(config, ensure_ascii=False, indent=4), encoding="utf-8")
     return load_settings(config)

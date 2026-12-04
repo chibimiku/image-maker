@@ -25,7 +25,6 @@ from utils import anime_convert as ac
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROMPT_FILE = os.path.join(BASE, "prompts", "anime-convert", "edit-prompt.md")
-GPT_SIZES = {"1024x1024", "1536x1024", "1024x1536"}
 
 
 @pytest.fixture()
@@ -86,11 +85,11 @@ def test_build_request_gemini_locks_aspect_and_output_dir(portrait_photo):
     assert "size" not in request                       # 尺寸只属于 gpt 通道
 
 
-def test_build_request_gpt_picks_size_from_photo(portrait_photo):
+def test_build_request_gpt_picks_size_from_photo(portrait_photo, monkeypatch):
+    monkeypatch.setattr("modules.others.api_backend.get_api_config", lambda **_: {"model": "gpt-image-2.6-sunburst"})
     request = ac.build_anime_convert_request(portrait_photo, channel="gpt-image")
     assert request["channel"] == "gpt-image"
-    assert request["size"] in GPT_SIZES
-    assert request["size"] == "1024x1536"              # 竖图 → 竖档
+    assert request["size"] == "1168x1760"
     assert request["aspect_ratio"] == "2:3"
 
 
@@ -117,6 +116,7 @@ def test_run_routes_gpt_channel_to_edits(monkeypatch, portrait_photo, tmp_path):
     out = tmp_path / "anime-convert_120000-abcdef.jpg"
     out.write_bytes(b"fake-jpeg-bytes")
     calls = _fake_backend(monkeypatch, "generate_image_aigc2d_gpt", [str(out)])
+    monkeypatch.setattr("modules.others.api_backend.get_api_config", lambda **_: {"model": "gpt-image-2.6-sunburst"})
     saved = ac.run_anime_convert(portrait_photo, channel="gpt-image", log_callback=lambda m: None)
     assert saved == [str(out)]
     assert len(calls) == 1
@@ -124,6 +124,7 @@ def test_run_routes_gpt_channel_to_edits(monkeypatch, portrait_photo, tmp_path):
     assert sent["image_paths"] == [os.path.abspath(portrait_photo)]   # 带图 → /images/edits
     assert sent["prompt"] == ac.anime_convert_prompt()
     assert sent["aspect_ratio"] == "2:3"
+    assert sent["size"] == "1168x1760"
     assert sent["save_sub_dir"] == "anime-convert"
     assert sent["file_prefix"] == "anime-convert"
     record_path = str(out) + ".anime-convert.json"

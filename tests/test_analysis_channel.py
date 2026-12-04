@@ -872,7 +872,7 @@ def test_analysis_size_follows_input_orientation(analyzer, tmp_path, monkeypatch
     analyzer.trigger_image_generation("refined", prompt_bundle={
         "task_hash": "h", "aspect_ratio": "2:3", "original_prompt": "o", "refined_prompt": "r",
         "analysis_json_path": str(js), "source_image_path": str(wide)})
-    assert _FakeGptWorker.last.get("size") == "1536x1024"
+    assert _FakeGptWorker.last.get("size") == "1920x1088"
 
 
 def test_analysis_size_uses_analyzed_ratio_when_clipboard_has_no_source_path(
@@ -899,7 +899,7 @@ def test_analysis_size_uses_analyzed_ratio_when_clipboard_has_no_source_path(
         "source_image_path": "",
     })
 
-    assert _FakeGptWorker.last.get("size") == "1536x1024"
+    assert _FakeGptWorker.last.get("size") == "1664x1248"
 
 
 def test_analysis_size_checkbox_default_on(analyzer):
@@ -926,7 +926,7 @@ def test_manual_size_choice_beats_portrait_source_and_style_ref(analyzer, tmp_pa
     _FakeGptWorker.last = {}
     analyzer.gen_channel_gpt.setChecked(True)
     analyzer.gpt_size_follow_cb.setChecked(False)
-    analyzer.gpt_size_combo.setCurrentIndex(analyzer.gpt_size_combo.findData("1536x1024"))
+    analyzer.gpt_size_combo.setCurrentIndex(analyzer.gpt_size_combo.findData("16:9"))
     js = tmp_path / "manual-size.json"
     js.write_text(json.dumps({"gpt_image_prompt": "Vertical 2:3 illustration, one woman centered-right."}),
                   encoding="utf-8")
@@ -936,9 +936,9 @@ def test_manual_size_choice_beats_portrait_source_and_style_ref(analyzer, tmp_pa
         "original_prompt": "o", "refined_prompt": "r",
         "analysis_json_path": str(js), "source_image_path": str(tall)})
 
-    assert _FakeGptWorker.last.get("size") == "1536x1024"
+    assert _FakeGptWorker.last.get("size") == "1920x1088"
     prompt = str(_FakeGptWorker.last["request_payload"]["prompt"])
-    assert "Horizontal 3:2" in prompt
+    assert "Horizontal 16:9" in prompt
     assert "Vertical 2:3" not in prompt
 
 
@@ -952,10 +952,10 @@ def test_size_combo_is_greyed_out_while_following_the_input(analyzer):
 def test_manual_size_choice_is_remembered(analyzer):
     import json
     analyzer.gpt_size_follow_cb.setChecked(False)
-    analyzer.gpt_size_combo.setCurrentIndex(analyzer.gpt_size_combo.findData("1024x1024"))
+    analyzer.gpt_size_combo.setCurrentIndex(analyzer.gpt_size_combo.findData("1:1"))
     node = json.load(open(sa.analysis_gpt_ui_path(), encoding="utf-8"))[sa.ANALYSIS_GPT_UI_NODE]
     assert node["size_follow_input"] is False
-    assert node["first_pass_size"] == "1024x1024"
+    assert node["first_pass_size"] == "1:1"
 
 
 def test_resolve_first_pass_size_prefers_the_manual_choice():
@@ -963,7 +963,7 @@ def test_resolve_first_pass_size_prefers_the_manual_choice():
                                                manual_size="1536x1024") == ("1536x1024", "手动指定")
     size, source = sa.resolve_first_pass_size_for_task({"aspect_ratio": "2:3"}, {}, "",
                                                        follow_input=True)
-    assert size == "1024x1536"
+    assert size == "1168x1760"
     assert source == "按输入图比例"
 
 
@@ -989,4 +989,4 @@ def test_portrait_style_reference_never_decides_the_size(analyzer, tmp_path, mon
 
     payload = _FakeGptWorker.last["request_payload"]
     assert payload["image_paths"], "本次应当挂上画风参考图"
-    assert _FakeGptWorker.last.get("size") == "1536x1024"
+    assert _FakeGptWorker.last.get("size") == "1920x1088"

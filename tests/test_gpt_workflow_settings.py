@@ -42,6 +42,43 @@ def test_settings_merge_without_secrets(tmp_path):
     assert "api_key" not in path.read_text()
 
 
+def test_complexity_is_shared_and_does_not_change_legacy_credentials(tmp_path, monkeypatch):
+    from PyQt6.QtWidgets import QApplication
+    from modules.others import api_backend
+    from utils.gpt_workflow_widget import GptWorkflowControls
+    from weakref import WeakSet
+
+    app = QApplication.instance() or QApplication([])
+    path = tmp_path / "config.json"
+    original_apis = {"aigc-2d-gpt": {"model": "gpt-image-2.6-sunburst", "quality": "xhigh",
+                                  "complexity": "medium"}, "aigc2d": {"model": "gemini-test"}}
+    path.write_text(json.dumps({"apis": original_apis}), encoding="utf-8")
+    monkeypatch.setattr(settings, "CONFIG_PATH", path)
+    monkeypatch.setattr(api_backend, "load_config", lambda _: json.loads(path.read_text(encoding="utf-8")))
+    monkeypatch.setattr(GptWorkflowControls, "_instances", WeakSet())
+
+    first = GptWorkflowControls()
+    second = GptWorkflowControls()
+    try:
+        assert first.complexity_combo.isEnabled()
+        assert first.complexity_combo.currentData() == "medium"
+        second.set_complexity_target(active=False)
+        assert not second.complexity_combo.isEnabled()
+        first.complexity_combo.setCurrentIndex(first.complexity_combo.findData("low"))
+        assert second.complexity_combo.currentData() == "low"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert data == {"apis": {**original_apis, "aigc-2d-gpt": {**original_apis["aigc-2d-gpt"], "complexity": "low"}}}
+        assert api_backend.get_api_config(api_type="aigc-2d-gpt")["complexity"] == "low"
+        second.set_complexity_target(active=True, model="gpt-image-2.5-sunburst")
+        assert not second.complexity_combo.isEnabled()
+        second.set_complexity_target(active=True, model="gpt-image-2.6-flare")
+        assert second.complexity_combo.isEnabled()
+    finally:
+        first.close()
+        second.close()
+        app.processEvents()
+
+
 def test_secret_merge_preserves_other_env(tmp_path, monkeypatch):
     monkeypatch.delenv(settings.KEY_ENV, raising=False)
     path = tmp_path / ".env"
