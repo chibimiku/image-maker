@@ -2,11 +2,19 @@
 
 ## 在本目录请求 Seedream 画图或编辑
 
+- 在本仓库的新对话里，用户说「画一张」或「用 Tinkle 画一张」时默认实际调用 Seedream。指定画风时用 `--list-styles` 找对应预设并传 `--style`，未指定画风时省略该参数。用户明确指定 GPT 或其他模型时按当次要求。新图只凭场景和预设参考一次生成，交付 `saved_files` 的完整首图；用户明确要求编辑已有图片时才把该图作底图传入。
 - 用户要求用 Seedream 按某个画风生成图片时，从仓库根目录实际执行 `./.venv/Scripts/python.exe tools/seedream_gen.py --style "<已启用的预设名>" --prompt "<本次场景>"`，以返回 JSON 中的 `saved_files` 交付完整图片。用 `--list-styles` 查预设键名，例如 `sakura-shiori-crystal`、`satou_kuuki-style-v2`、`sheya-style`。预览请求时加 `--dry-run`，核对 `prompt` 和按顺序排列的 `reference_images`，然后执行正式请求。
 - 该入口与 App「生图 → 官方接口生图 → Seedream 5.5（火山方舟）」共用 `prepare_official_prompt` 和 `generate_official_image`。两者使用 `conf/config.json` 官方通道配置和 `conf/config-styles.json` 当前画风预设。App 要在「官方接口生图」这一页选预设。其他页面的艺术风格下拉框属于各自的工作流。请把场景放进 `--prompt`，将预设名传给 `--style`。
 - 有可用参考时，组装器自动同时发送文字画风和图片，并明确编号与分工。附件顺序为用户素材 → 已启用的画风细节裁片（`face_eyes` / `hair` 用灰度）→ 预设的画风全图。编辑用可重复的 `--image`，第一张传完整底图。预设 `seedream_generation.style_images_enabled: false` 时，如 Satou Kuuki，使用专用文字画风并保留用户的素材附件。全图丢失或裁片校验失败时，按报错修复对应预设再运行。
-- 画风文本优先用 `seedream_generation.style_prompt`，纯文字预设可用 `text_style_prompt`。组装器会根据场景带入预设的衣料与配饰、眼形和高光、光色、可选装饰等专用条款。正文明确主体、构图、姿势、发瞳色、扎发结构、服装与穿戴状态。文生图时，`default_design_prompt` 只补正文未指定的细节，例如 Sakura Shiori Crystal 的透明礼鞋。带素材时素材与正文决定现有设计和编辑范围。
+- 画风文本优先用 `seedream_generation.style_prompt`，纯文字预设可用 `text_style_prompt`。组装器会加载 `prompts/seedream/` 的预设条款，并自动带入眼形、眼白、高光、发丝、衣料、光色和可选装饰中该画风已有的内容。正文明确主体、构图、姿势、发瞳色、扎发结构、服装与穿戴状态。文生图时，默认设计只补正文未指定的细节，例如 Tinkle 的齐直刘海和 Sakura Shiori Crystal 的透明礼鞋。带素材时素材与正文决定现有设计和编辑范围。
 - `--size` 可覆盖 App 保存的尺寸。Agent 请求默认发送 JSON 布尔值 `"watermark": false`，用户本次明确要求才加 `--watermark`；App 由「设置 → 官方接口」的水印选项控制。凭据由本机配置或 `ARK_API_KEY` 读取。
+
+## Agent 绘图时按场景写人物表情
+
+- 正文有可见人物时，先选定画面发生的一个瞬间，再写人物为什么会有这个反应。把反应紧跟动作或接触点写进正文，避免只堆「温柔、开心、害羞」等情绪词。
+- 每位焦点人物分别写头朝哪、眼睛看什么，再选一两处可见变化，例如眉尾轻抬、眼睑放松或闭合、嘴角一侧提起、唇微分。两人互动时写清谁发起、谁接住，以及双方表情如何不同。视线落在对方或道具上时，把目标写具体；需要看向观者时再指定看镜头。
+- 按取景写可见信息。全身或远景优先交代转头、眼睛开合、嘴的状态和动作节奏；近景才补细微眉眼和面颊变化。表情要与动作相容，例如额吻时一人垂眼，另一人闭眼，嘴唇的接触点落在额头。
+- 表情属于本次场景。由画风预设负责眼形、睫毛、虹膜和线条画法。用户指定表情，或编辑只涉及其他部位时，沿用用户的要求。预览请求时核对每个人的视线、眼睛开合和嘴部是否有明确分工，以及是否互相矛盾。
 
 ## 在本目录请求 GPT 画图或编辑
 

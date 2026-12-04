@@ -4,14 +4,16 @@ from functools import lru_cache
 import json
 from pathlib import Path
 
+from utils.prompt_loader import read_prompt_file
 from utils.style_gpt import style_prompt_gpt
 from utils.style_reference import detail_reference_paths
 from utils.styles import is_wardrobe_style, motif_prompt_from_clauses, normalize_style_entry, style_enabled, style_motif_prompt
 
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
-_PORTRAIT_PROFILES = _PROJECT_ROOT / "prompts/seedream/portrait-rendering.json"
-_TONAL_PROFILES = _PROJECT_ROOT / "prompts/seedream/tonal-rendering.json"
+_PORTRAIT_PROFILES = "seedream/portrait-rendering.json"
+_TONAL_PROFILES = "seedream/tonal-rendering.json"
+_FEATURE_PROFILES = "seedream/style-features.json"
 _TONAL_FIELDS = (
     ("values", "Light and dark"),
     ("colour", "Colour relationships"),
@@ -58,8 +60,9 @@ _CANVAS_GUIDE = (
     "Use Image {index} as the painting canvas reference for visual treatment. Build the actual picture on a "
     "blank canvas from the brief. Transfer the balance of broad light and dark masses, line weight and edge "
     "changes, surface texture, and the rhythm of detail and open areas. Use the requested framing, pose, "
-    "placement, character designs and local colours. Keep the depicted people, props and scenery to those "
-    "specified by the brief. Do not insert any reference image content as a background, layer or cutout. "
+    "placement, character designs and local colours. Use the brief for people, props and scenery. "
+    "Add only the optional accents described in this prompt and omit them when the brief calls for undecorated space. "
+    "Do not insert any reference image content as a background, layer or cutout. "
     "Use detail crops only for features present in the requested scene."
 )
 _PORTRAIT_SCOPE = (
@@ -67,6 +70,10 @@ _PORTRAIT_SCOPE = (
     "Keep each subject's specified complexion, iris colour, age, expression, gaze and head angle. "
     "Use the preset's skin values and colour relationships within the specified complexion. "
     "Keep occluded or closed eyes as requested."
+)
+_EYE_SCOPE = (
+    "Keep the requested iris hue, gaze, eyelid opening and expression. Apply this treatment to visible eyes "
+    "at the requested framing scale. Match the preset's balance of iris contrast and reflections."
 )
 _SURFACE_SCOPE = (
     "Use these clothing and accessory cues on the items already specified or visible: how folds, seams, "
@@ -76,9 +83,9 @@ _SURFACE_SCOPE = (
 )
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=3)
 def _read_profiles(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(read_prompt_file(path))
 
 
 def _tonal_guide(defaults, overrides):
@@ -89,22 +96,26 @@ def _tonal_guide(defaults, overrides):
     return "\n".join(f"{label}: {profile[key]}" for key, label in _TONAL_FIELDS if profile.get(key))
 
 
-def _portrait_guide(profile, defaults, has_reference):
+def _portrait_guides(profile, defaults, has_reference):
     skin = profile.get("skin_rendering_prompt") or defaults.get("skin")
     eyes = profile.get("portrait_eye_prompt") or defaults.get("eyes") or profile.get("eye_rendering_prompt")
-    if not (skin or eyes or has_reference):
-        return ""
+    hair = defaults.get("hair")
+    if not (skin or eyes or hair or has_reference):
+        return "", ""
     lines = [_PORTRAIT_SCOPE]
     if skin:
         lines.append(f"Skin painting: {skin}")
-    if eyes:
-        lines.append(f"Eye painting: {eyes}")
     if has_reference:
         lines.append(
             "Use the full reference for skin illumination, coloured transitions and facial simplification, "
-            "and any face crop for eyelid and iris brushwork. Keep the requested subject's features and local colours."
+            "and any face crop for facial brushwork. Keep the requested subject's features and local colours."
         )
-    return "\n".join(lines)
+    details = []
+    if eyes:
+        details.append(f"Eye painting: {eyes} {_EYE_SCOPE}")
+    if hair:
+        details.append(f"Hair painting: {hair} Keep the requested hair colour, length and arrangement.")
+    return "\n".join(details), "\n".join(lines)
 
 
 def build_seedream_style_request(styles, style_name, content, content_images):
@@ -116,19 +127,32 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     images = list(content_images)
     profile = entry.get("seedream_generation") if isinstance(entry, dict) else None
     profile = profile if isinstance(profile, dict) else {}
+    features = _read_profiles(_FEATURE_PROFILES).get(style_name, {})
     style_text = (
-        str(profile.get("style_prompt") or "").strip() or style_prompt_gpt(styles, style_name)
+        str(profile.get("style_prompt", features.get("style_prompt")) or "").strip()
+        or style_prompt_gpt(styles, style_name)
         or normalized["prompt_compressed"] or normalized["prompt"]
     )
-    default_design = str(profile.get("default_design_prompt") or "").strip() if not images else ""
+    feature_rendering = str(
+        profile.get("feature_rendering_prompt", features.get("feature_rendering_prompt")) or ""
+    ).strip()
+    if images and feature_rendering:
+        feature_rendering = "Use this rendering treatment only where the edit requests a change. " + feature_rendering
+    default_design = ""
+    if not images:
+        default_design = str(profile.get("default_design_prompt", features.get("default_design_prompt")) or "").strip()
     default_guide = (
         f"Defaults for unspecified design details: {default_design} "
         "Follow the requested scene for every explicit detail."
         if default_design else ""
     )
     local_motifs = profile.get("motif_clauses")
-    motif = (motif_prompt_from_clauses(local_motifs) if not images and isinstance(local_motifs, list)
-             else style_motif_prompt(styles, style_name))
+    if not images and isinstance(local_motifs, list):
+        motif = motif_prompt_from_clauses(local_motifs)
+    elif not images and normalized["motif_enabled"] and "motif_clauses" in features:
+        motif = motif_prompt_from_clauses(features["motif_clauses"])
+    else:
+        motif = style_motif_prompt(styles, style_name)
     surface = str(profile.get("surface_rendering_prompt") or "").strip()
     surface_guide = f"Clothing and accessory rendering: {surface} {_SURFACE_SCOPE}" if surface else ""
     if images and surface_guide:
@@ -136,7 +160,7 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     use_style_images = profile.get("style_images_enabled") is not False
     reference = normalized["ref_image"] if use_style_images else ""
     defaults = _read_profiles(_PORTRAIT_PROFILES).get(style_name, {}) if not images else {}
-    portrait = _portrait_guide(profile, defaults, bool(reference)) if not images else ""
+    portrait_details, portrait = _portrait_guides(profile, defaults, bool(reference)) if not images else ("", "")
     colour_scope = _LOCAL_COLOUR_SCOPE if not images else ""
     tonal = (
         _tonal_guide(_read_profiles(_TONAL_PROFILES).get(style_name, {}), profile.get("tonal_rendering"))
@@ -149,12 +173,13 @@ def build_seedream_style_request(styles, style_name, content, content_images):
             for index in range(1, len(images) + 1)
         )
         return "\n\n".join(filter(None, (
-            content_roles, colour_scope, text_style, motif, surface_guide, default_guide,
-            f"Requested scene:\n{content}", tonal, portrait,
+            content_roles, colour_scope, text_style, portrait_details, feature_rendering, motif, surface_guide,
+            default_guide, f"Requested scene:\n{content}", tonal, portrait,
         ))), images
     if not reference:
         return "\n\n".join(filter(None, (
-            colour_scope, content, style_text, motif, surface_guide, default_guide, tonal, portrait,
+            colour_scope, content, style_text, portrait_details, feature_rendering, motif, surface_guide, default_guide,
+            tonal, portrait,
         ))), images
     reference = str(_PROJECT_ROOT / reference)
     if not Path(reference).is_file():
@@ -174,8 +199,8 @@ def build_seedream_style_request(styles, style_name, content, content_images):
         detail_role = f"Image {len(images)}: {treatment}."
         if role == "face_eyes" and not content_count:
             detail_role += (
-                " Eye drawing from this crop: use the eyelid sweep, lash spacing, "
-                "iris value pattern and catchlight shape and scale. "
+                " Eye drawing from this crop: use the eyelid sweep and taper, lash spacing, "
+                "iris value pattern and the shape, size and placement of catchlights. "
                 "Use the requested iris colour, gaze, expression and eye opening. "
                 "Treat a hidden, foreshortened or closed eye as limited evidence."
             )
@@ -188,6 +213,11 @@ def build_seedream_style_request(styles, style_name, content, content_images):
             "and ornament linework"
         )
     roles.append(f"Image {len(images)}: {full_treatment}.")
+    if not content_count:
+        roles[-1] += (
+            " For eyes that are clearly visible in this image, use their shapes, iris colour separation and "
+            "relative highlight intensity as context. Translate those relationships into the requested iris hue."
+        )
     canvas = _CANVAS_GUIDE.format(index=len(images)) if not content_count else ""
 
     if content_count:
@@ -212,7 +242,9 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     rendering = (entry.get("generation_rendering_clauses") or []) if isinstance(entry, dict) else []
     guide = "\n".join(str(clause).strip() for clause in rendering if str(clause).strip())
     drawing_guide = _EXPANDED_DRAWING_GUIDE if expanded else ""
-    rendering_prompt = str(profile.get("rendering_prompt") or "").strip() if expanded else ""
+    rendering_prompt = ""
+    if expanded:
+        rendering_prompt = str(profile.get("rendering_prompt", features.get("rendering_prompt")) or "").strip()
     motif_rendering = str(profile.get("motif_rendering_prompt") or "").strip() if expanded and motif else ""
     scene_rendering = ""
     if not content_count:
@@ -221,7 +253,8 @@ def build_seedream_style_request(styles, style_name, content, content_images):
         if scene_style:
             scene_rendering += f"\nScene painting in this preset: {scene_style}"
     return "\n\n".join(filter(None, (
-        "\n".join(roles), canvas, design_rule, colour_scope, style_text, guide, motif, drawing_guide,
+        "\n".join(roles), canvas, design_rule, colour_scope, style_text, portrait_details, feature_rendering, guide, motif,
+        drawing_guide,
         rendering_prompt, motif_rendering,
         surface_guide, default_guide,
         f"Requested scene:\n{content}", scene_rendering, tonal, portrait, identity_guard,

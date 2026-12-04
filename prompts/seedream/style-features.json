@@ -1,0 +1,131 @@
+{
+  "puracotte-style-v2": {
+    "style_prompt": "Polished anime painting with fine plum-tinted contours, luminous translucent colour layers, readable coloured shadows and selective crisp reflections. Reserve the clearest small-scale contrast for the visible irises: a deep translucent upper band, a luminous cluster of coloured facets in the lower iris and a few distinct catchlights. Keep the requested local hues, with soft transitions in skin and silk and firmer edges at focal overlaps.",
+    "feature_rendering_prompt": "Break broad pearly reflections into overlapping translucent facets. Let a few crisp star points form at the brightest intersections of existing glossy edges, with coloured half-tones still visible through the glaze.",
+    "motif_clauses": [
+      "a few tiny four-point glints at otherwise quiet edges",
+      "faint translucent jewel facets that dissolve into the surrounding pastel light"
+    ]
+  },
+  "tinkle-style": {
+    "default_design_prompt": "When the scene leaves the front hairstyle open, give the character full straight-across bangs from temple to temple, as in the reference. The fringe is a continuous curtain of straight downward strands, cut blunt and nearly level just above the eyebrows, with tiny divisions at the tips. The hair at each temple falls straight down beside the face. Keep the specified hair colour and back hairstyle. Follow any explicit front hairstyle, forehead opening or fringe requested in the scene.",
+    "rendering_prompt": "Keep fine tinted contours, a short rounded lower face and concise nose and mouth marks. Use narrow rose-violet rim light and cool chromatic shadows in the scene's local colours. Use semi-transparent colour layering and denser overlaps for any sheer material already specified. Concentrate coloured edge light and tiny jewel-like accents near existing focal details.",
+    "feature_rendering_prompt": "Make the contrast between opaque satin and coloured transmitted light legible in each requested sheer layer. At existing lace, connect the scallops with fine tinted lines and keep the cutout spaces open with their backing colour showing.",
+    "motif_clauses": [
+      "a few drifting rose petals in colours that fit the scene",
+      "small translucent crystal slivers with a narrow coloured rim"
+    ]
+  },
+  "fuzichoco-v2": {
+    "feature_rendering_prompt": "Separate depth with intersecting near and far planes. Carry saturated light across existing transparent surfaces and reflected edges, with harder bright breaks in front and transparent washes behind.",
+    "motif_clauses": [
+      "one or two short picture-frame corner forms at different apparent depths",
+      "a few folded paper-bird silhouettes crossing a quiet edge"
+    ]
+  },
+  "dall-e-v2": {
+    "feature_rendering_prompt": "Use warm reflected fill to make the central forms read like matte painted porcelain. Pick out existing embroidery, carved trim or jewellery with tiny precise lights against broad, softly modelled planes.",
+    "motif_clauses": [
+      "tiny storybook blossom clusters near one edge",
+      "a short crescent or soft halo arc in an open background area"
+    ]
+  },
+  "satou_kuuki-style-v2": {
+    "feature_rendering_prompt": "Give existing glossy materials broad, directional reflection bands that bend with the surface and end in sharp steps at turns. Keep diffuse skin and matte fabric in quieter warm planes beside the deep coloured shadows."
+  },
+  "waterink-style": {
+    "feature_rendering_prompt": "Carry distance with untouched paper, broken dry-brush silhouettes and progressively diluted ink. Use a few loaded strokes with dark pooled ends to anchor the nearest forms.",
+    "motif_clauses": [
+      "a short ink-wash branch or sparse blossom dabs merging into the paper at one edge"
+    ]
+  },
+  "iris-mix-style": {
+    "feature_rendering_prompt": "Use a strongly readable sticker-like silhouette with a firm dark-plum outer contour, thinner interior marks and one or two compact graphic shine shapes on existing glossy details. Keep the surroundings in broad quiet shapes."
+  },
+  "noir-art-style": {
+    "feature_rendering_prompt": "Break soft, cool reflected light into little silvery marks on the lit turns of existing shapes. Let distant patches of light merge into the soft painted background, with only a few crystalline points near focus."
+  },
+  "shiratamaco-v2-style": {
+    "feature_rendering_prompt": "Partly lose the shadow-side hair silhouette into a dusk-coloured field, with a slim warm light behind the opposite wisps. Keep luminous skin, powdery cloth and small eye glints as distinct focal surfaces."
+  },
+  "sheya-style": {
+    "feature_rendering_prompt": "Build the image from broad coloured light and shadow planes separated by decisive angular breaks. Let a few polygonal reflections follow the planes of existing reflective objects, with the strongest edges near the focus."
+  },
+  "say-hana-v4": {
+    "feature_rendering_prompt": "Treat the setting as layered opaque mineral-pigment printing. Allow a few broken dabs of accent colour where flat shapes meet, with visibly grainy edges and a restrained dark structural line to hold the design together.",
+    "motif_clauses": [
+      "a few dry-printed blossom flecks in an existing warm accent colour",
+      "a short broken circular arch brush mark along a quiet edge"
+    ]
+  },
+  "tid": {
+    "feature_rendering_prompt": "Give an open, airy setting long clean silhouettes with small watercolor-like breaks near distant edges. Where water or clear fabric is present, use pale transmitted light and sharp small wet glints against the clean matte figure planes.",
+    "motif_clauses": [
+      "a few small butterflies in an open part of the background",
+      "one or two windblown leaves or clear droplets where the setting supports them"
+    ]
+  },
+  "ajicoma": {
+    "feature_rendering_prompt": "Use soft powder-pigment fields beside near-paper lights. Keep the finest warm-grey lines at the silhouette and existing lace overlaps. If a decorative ground suits the brief, use a muted flat colour panel with generous paper margins."
+  },
+  "inf-nikki-v1": {
+    "feature_rendering_prompt": "Render the body, hair mass, clothes and setting as a stylized UE5 dress-up game scene, with an anime face integrated into the 3D lighting. Use soft environment bounce, perceptible contact shadows and separate material responses. Where the light and framing call for them, shape the air with subtle volumetric light and let distant forms fall gradually out of focus."
+  },
+  "noir-aiart": {
+    "feature_rendering_prompt": "Use a low-key field with a narrow luminous route through hair rims, reflective folds and any existing glass or wet planes. Keep deep chromatic gaps between the cold highlights and reserve stained-glass-like colour splits for the strongest refractions.",
+    "motif_clauses": [
+      "a few small dark or luminous butterflies along a quiet edge",
+      "a few stained-glass-like colour fragments close to an existing light path"
+    ]
+  },
+  "goto-p": {
+    "feature_rendering_prompt": "Let coloured background lights bloom into soft-edged shapes, with wax-crayon grain at their periphery. Keep existing ribbons and ruffles defined with fine cool lines against the warm luminous wash.",
+    "motif_clauses": [
+      "a few translucent heart-shaped bokeh marks in the background glow",
+      "small ribbon-like strokes dissolving into the surrounding wash"
+    ]
+  },
+  "komori-hikki-style": {
+    "feature_rendering_prompt": "Make translucent backlight collect in fine hair wisps and along any existing sheer hems. Paint the background as softly stacked daylight washes with a little warm pigment grain at their overlap.",
+    "motif_clauses": [
+      "a few tiny out-of-focus petals or dusty light motes crossing an existing backlit opening"
+    ]
+  },
+  "kishida-mel-style": {
+    "feature_rendering_prompt": "In outdoor settings, separate the clear daylight opening from darker foliage silhouettes. Paint nearer leaves and fabric turns with broken coloured-pencil edges, with softer watercolour shapes farther away.",
+    "motif_clauses": [
+      "a few fine petal or leaf strokes at an open edge when vegetation fits the setting"
+    ]
+  },
+  "sakurapion-style": {
+    "feature_rendering_prompt": "Give existing shiny details broad segmented highlights and small precise reflection marks. Where plants or other decorative forms are already present, group their clear colour shapes around quiet gaps and keep the central silhouette clean.",
+    "motif_clauses": [
+      "a few small petals with crisp cel edges near the periphery",
+      "a few bubbles or rounded droplets with a single precise highlight where the setting supports them"
+    ]
+  },
+  "renian": {
+    "feature_rendering_prompt": "Make the focal planes pearly and softly luminous against a deeper suspended-looking field. In water or through glass, use faint broken caustic ribbons and a few small suspended glints to make the layers of depth readable."
+  },
+  "millon-knots": {
+    "feature_rendering_prompt": "Use alternating dense colour knots and pale breathing spaces at existing curls, loops and folds. Build a readable rhythm of interlocking ribbon-like contours, with compact saturated shadows where the forms cross."
+  },
+  "taya_oco": {
+    "feature_rendering_prompt": "Make near-white layered fabric legible through narrow lilac or scene-coloured overlap shadows, long tapered contour strokes and a few pearly rim accents. Leave open paper-like gaps between the flowing forms."
+  },
+  "myc0t0xin": {
+    "feature_rendering_prompt": "Keep a pale porcelain focal group inside a quiet field of matte plum-dark values. When existing vines, flowers or carved mouldings frame the scene, paint them as fine repeated ornamental turns with soft edges toward the centre."
+  },
+  "cccccanh": {
+    "feature_rendering_prompt": "Let wet pigment gather in uneven borders and leave broken paper-light shapes between broad washes. Define only a few overlapping planes with sharp colour changes, so the wet edges read as intentional alongside the focal drawing."
+  },
+  "clamp-sakura-chobits-original": {
+    "feature_rendering_prompt": "Use elastic ink contours and quiet transparent washes shaped around open paper. When the scene already has botanical ornament, build it with clusters of individually drawn blossoms, slender leaves and spaced light gaps."
+  },
+  "sakura-shiori-crystal": {
+    "feature_rendering_prompt": "Give existing crystal, glass or clear trim a sharp double edge and a coloured caustic on the neighbouring surface. Let the background remain visible through each transparent shape and distinguish crystal refraction from smooth satin shine."
+  },
+  "ha9siro-luminous": {
+    "feature_rendering_prompt": "Separate intense violet, cyan, pink and occasional warm-gold reflections into narrow curved bands on the existing focal surfaces. Concentrate prismatic light in a few readable intersections and let it fall away into a deep coloured surround."
+  }
+}

@@ -80,6 +80,7 @@ def test_seedream_edit_preserves_three_references_and_wires_only_ark_fields(monk
     assert "Preserve the content image's character identity" in prompt
     assert "as the painting canvas" not in prompt
     assert "Skin painting:" not in prompt and "Eye painting:" not in prompt
+    assert "relative highlight intensity as context" not in prompt
     assert "Jewel irises." not in prompt
     assert "iris proportions and highlight placement." in prompt
     assert "Draw fine stitched edges." in prompt
@@ -134,6 +135,8 @@ def test_seedream_style_keeps_character_design_separate_from_grayscale_face_refe
     assert expanded.index("Image 1: face and eyes") < expanded.index("Eye drawing from this crop:") < expanded.index("Image 2:")
     assert "Draw a thin arc with one crisp catchlight." in expanded
     assert "Eye painting: Draw a thin arc with one crisp catchlight." in expanded
+    assert expanded.index("Eye painting:") < expanded.index("Requested scene:")
+    assert "relative highlight intensity as context" in expanded
     assert "Use the requested iris colour, gaze, expression and eye opening." in expanded
     text_only_crop, _ = official.prepare_official_prompt(
         official.SEEDREAM, text, [], {"ink": {**style, "reference_details_enabled": False}}, "ink")
@@ -172,6 +175,7 @@ def test_seedream_text_style_skips_preset_images_and_keeps_user_content(tmp_path
     entry = {"ref_image": str(tmp_path / "absent.png"), "prompt_gpt": "Shared rendering.",
              "seedream_generation": {"style_images_enabled": False, "text_style_prompt": "Deep plum shadows.",
                                      "skin_rendering_prompt": "Use broad warm facial planes.",
+                                     "portrait_eye_prompt": "Keep a single narrow reflected light.",
                                      "surface_rendering_prompt": "Local gloss on specified leather."}}
     style = {"test": entry}
     text = "Change the light around the adult in Image 1."
@@ -181,10 +185,55 @@ def test_seedream_text_style_skips_preset_images_and_keeps_user_content(tmp_path
     assert "Deep plum shadows." in prompt and "Local gloss on specified leather." in prompt
     assert "Shared rendering." not in prompt and "Image 2:" not in prompt
     assert "Skin painting:" not in prompt
+    assert "Eye painting:" not in prompt
     generated, empty = official.prepare_official_prompt(official.SEEDREAM, "Paint a new dress.", [], style, "test")
     assert empty == []
     assert "Skin painting: Use broad warm facial planes." in generated
+    assert "Eye painting: Keep a single narrow reflected light." in generated
+    assert "relative highlight intensity as context" not in generated
     assert "as the painting canvas" not in generated
+
+
+def test_seedream_bundled_features_follow_motif_switch_and_edit_scope(tmp_path):
+    reference = tmp_path / "style.png"
+    reference.write_bytes(_png())
+    content = tmp_path / "content.png"
+    content.write_bytes(_png("blue"))
+    name = "fuzichoco-v2"
+    entry = {
+        "ref_image": str(reference),
+        "prompt_gpt": "Paint with transparent washes.",
+        "motif_enabled": True,
+        "motif_clauses": ["small floating picture-frame borders"],
+    }
+    styles = {name: entry}
+    scene = "A blue teapot on a shelf."
+
+    prompt, images = official.prepare_official_prompt(official.SEEDREAM, scene, [], styles, name)
+    assert "intersecting near and far planes" in prompt
+    assert "folded paper-bird silhouettes" in prompt
+    assert "omit them when the brief calls for undecorated space" in prompt
+    assert "small floating picture-frame borders" not in prompt
+    assert images == [str(reference)]
+
+    edit, edit_images = official.prepare_official_prompt(official.SEEDREAM, scene, [str(content)], styles, name)
+    assert "only where the edit requests a change" in edit
+    assert "intersecting near and far planes" in edit
+    assert "small floating picture-frame borders" in edit
+    assert "folded paper-bird silhouettes" not in edit
+    assert edit_images == [str(content), str(reference)]
+
+    entry["motif_enabled"] = False
+    plain, _ = official.prepare_official_prompt(official.SEEDREAM, scene, [], styles, name)
+    assert "OPTIONAL STYLE MOTIFS:" not in plain
+    assert "intersecting near and far planes" in plain
+
+    entry["seedream_generation"] = {"feature_rendering_prompt": "Use cel shading.", "motif_clauses": []}
+    entry["motif_enabled"] = True
+    custom, _ = official.prepare_official_prompt(official.SEEDREAM, scene, [], styles, name)
+    assert "Use cel shading." in custom
+    assert "intersecting near and far planes" not in custom
+    assert "OPTIONAL STYLE MOTIFS:" not in custom
 
 
 def test_seedream_bundled_portrait_profile_can_be_overridden(tmp_path):
@@ -196,7 +245,8 @@ def test_seedream_bundled_portrait_profile_can_be_overridden(tmp_path):
     prompt, images = official.prepare_official_prompt(official.SEEDREAM, scene, [], {name: entry}, name)
     assert images == [str(reference)]
     assert "Use Image 1 as the painting canvas" in prompt
-    assert "painted porcelain" in prompt and "olive-brown upper-lid" in prompt
+    assert "painted porcelain" in prompt and "broad painted upper-lid stroke" in prompt
+    assert "relative highlight intensity as context" in prompt
     entry["seedream_generation"] = {
         "skin_rendering_prompt": "Soft local pink shading.",
         "portrait_eye_prompt": "One dark arc and one small glint.",
@@ -204,7 +254,55 @@ def test_seedream_bundled_portrait_profile_can_be_overridden(tmp_path):
     override, _ = official.prepare_official_prompt(official.SEEDREAM, scene, [], {name: entry}, name)
     assert "Skin painting: Soft local pink shading." in override
     assert "Eye painting: One dark arc and one small glint." in override
-    assert "painted porcelain" not in override and "olive-brown upper-lid" not in override
+    assert "painted porcelain" not in override and "broad painted upper-lid stroke" not in override
+
+
+def test_seedream_tinkle_eye_and_hair_guides_apply_to_new_scene(tmp_path):
+    reference = tmp_path / "style.png"
+    reference.write_bytes(_png())
+    name = "tinkle-style"
+    styles = {name: {"ref_image": str(reference), "seedream_generation": {"expanded_reference_scope": True}}}
+    scene = "An adult with chestnut hair in a low braided bun and violet eyes."
+
+    prompt, images = official.prepare_official_prompt(official.SEEDREAM, scene, [], styles, name)
+    assert images == [str(reference)]
+    assert "small sclera wedges" in prompt and "bottom of the iris" in prompt
+    assert "Hair painting: Paint the hair in thin flat locks" in prompt
+    assert "Use the scene's hair accessories only." in prompt
+    assert "Keep the requested hair colour, length and arrangement." in prompt
+    assert prompt.index("Hair painting:") < prompt.index("Requested scene:")
+    assert "full straight-across bangs from temple to temple" in prompt
+    assert "Follow any explicit front hairstyle" in prompt
+    assert "short rounded lower face" in prompt
+
+    edit, _ = official.prepare_official_prompt(
+        official.SEEDREAM, "Change the window colour.", [str(reference)], styles, name)
+    assert "Eye painting:" not in edit and "Hair painting:" not in edit
+    assert "Defaults for unspecified design details" not in edit
+
+    styles[name]["seedream_generation"]["default_design_prompt"] = "Use a side part when left open."
+    override, _ = official.prepare_official_prompt(official.SEEDREAM, scene, [], styles, name)
+    assert "Use a side part when left open." in override
+    assert "full straight-across bangs from temple to temple" not in override
+
+
+def test_seedream_bundled_puracotte_and_text_only_satou_guides(tmp_path):
+    reference = tmp_path / "style.png"
+    reference.write_bytes(_png())
+    styles = {
+        "puracotte-style-v2": {"ref_image": str(reference), "prompt_gpt": "Shared style."},
+        "satou_kuuki-style-v2": {"seedream_generation": {"style_images_enabled": False}},
+    }
+    scene = "A close portrait of an adult with amber eyes."
+    puracotte, images = official.prepare_official_prompt(official.SEEDREAM, scene, [], styles, "puracotte-style-v2")
+    assert images == [str(reference)]
+    assert "Reserve the clearest small-scale contrast for the visible irises" in puracotte
+    assert "dark translucent upper iris band" in puracotte
+    assert "Shared style." not in puracotte
+
+    satou, images = official.prepare_official_prompt(official.SEEDREAM, scene, [], styles, "satou_kuuki-style-v2")
+    assert images == []
+    assert "Hair painting: Model the locks in broad warm planes" in satou
 
 
 def test_settings_are_saved_per_provider_and_keep_other_nodes(monkeypatch, tmp_path):
