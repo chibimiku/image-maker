@@ -10,9 +10,9 @@
     "contrast": "Set tiny hard glints beside deep chromatic gaps. Keep broad shadow planes readable between those extremes and let secondary glow fall away gently."
   },
   "fuzichoco-v2": {
-    "values": "Layer darker foreground and outer masses against a connected luminous inner field, with separate intermediate planes that stay readable through overlaps.",
-    "colour": "Let brighter transparent layers and reflected light shift in temperature across adjacent planes. Concentrate clear colour in lit depth and opaque accents; quieter surroundings support it.",
-    "contrast": "Reserve sharp reflections for focal overlaps and hard materials. Let less important edges soften across depth while keeping the major dark frame distinguishable."
+    "values": "Give the brightest coloured planes real area, especially where the main silhouette, folds or translucent surfaces turn into light. Keep broad, rich midtones and dark coloured overlaps immediately beside those planes. Repeat this pronounced three-step separation on selected background forms and use softer edge transitions into depth.",
+    "colour": "Keep large passages intensely saturated from bright local colour to deep, visibly coloured shadow. Let the shadow move toward a neighbouring hue, and move the lights again toward a paler luminous neighbour. Carry two or three related hue groups through the figure and the surrounding architecture or landscape, with separate pigments visible on adjacent forms. Give the secondary warm or cool family small, concentrated placements.",
+    "contrast": "Place the widest lightness gaps and strongest hue shifts at visible turns, folds and contact edges. Inside each bright or dark plane, paint a finer translucent shift so the layer stays dimensional. Let small near-white points pick out the strongest reflections."
   },
   "dall-e-v2": {
     "values": "Place a clear pale opening around the focus, with darker surrounding groups and broad softly lit forms within the opening.",

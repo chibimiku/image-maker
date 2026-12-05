@@ -18,5 +18,6 @@ For a new scene, the preset's full image guides the painted structure. The brief
 - `scene_rendering_prompt` overrides the bundled scene treatment when one is provided.
 - `tonal_rendering` overrides individual tone fields. Use `values` for light and dark masses, `colour` for relative saturation and temperature, and `contrast` for edge and contrast placement. Keep these descriptions independent of a particular scene or named palette.
 - `feature_rendering_prompt` overrides the bundled distinctive rendering for new scenes and edits.
+- `reference_detail_crops` overrides the enabled crop list for Seedream text-to-image requests. Use the same hash-bound crop format as the shared preset. Material crops retain their colour, face and hair crops use grayscale, and the full reference stays last.
 
 A preset that disables style images receives its text treatment and no preset image attachments. A request with user images stays in edit mode. Its first attachment is the complete user image, and the new scene and portrait instructions are omitted.

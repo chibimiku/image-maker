@@ -185,7 +185,10 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     if not Path(reference).is_file():
         raise ValueError(f"Seedream 画风全图不存在：{reference}")
 
-    details = detail_reference_paths(entry, reference, grayscale_roles=("face_eyes", "hair"))
+    detail_entry = entry
+    if not images and "reference_detail_crops" in profile:
+        detail_entry = {**entry, "reference_detail_crops": profile["reference_detail_crops"]}
+    details = detail_reference_paths(detail_entry, reference, grayscale_roles=("face_eyes", "hair"))
     content_count = len(images)
     expanded = not content_count and profile.get("expanded_reference_scope") is True
     roles = [

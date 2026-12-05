@@ -170,6 +170,33 @@ def test_seedream_style_keeps_character_design_separate_from_grayscale_face_refe
     assert "For unspecified heels, use clear crystal." not in edited
 
 
+def test_seedream_generation_can_override_style_crops_without_changing_edits(tmp_path):
+    reference = tmp_path / "style.png"
+    bottom = tmp_path / "bottom.png"
+    reference.write_bytes(_png("blue"))
+    bottom.write_bytes(_png("green"))
+    source_hash = file_hash(reference)
+    styles = {"ink": {
+        "ref_image": str(reference),
+        "reference_details_enabled": True,
+        "reference_detail_crops": [{"role": "face_eyes", "box": [0, 0, .5, .5], "source_sha256": source_hash}],
+        "seedream_generation": {"reference_detail_crops": [
+            {"role": "material", "box": [.5, .5, 1, 1], "source_sha256": source_hash},
+        ]},
+    }}
+
+    prompt, images = official.prepare_official_prompt(official.SEEDREAM, "Paint a new scene.", [], styles, "ink")
+    assert len(images) == 2 and images[-1] == str(reference)
+    assert "Image 1: surface rendering:" in prompt
+    with Image.open(images[0]) as crop:
+        assert crop.getpixel((0, 0)) == (0, 0, 255)
+
+    edit, edit_images = official.prepare_official_prompt(
+        official.SEEDREAM, "Edit the scene.", [str(bottom)], styles, "ink")
+    assert len(edit_images) == 3 and edit_images[0] == str(bottom) and edit_images[-1] == str(reference)
+    assert "Image 2: face and eyes (grayscale):" in edit
+
+
 def test_seedream_text_style_skips_preset_images_and_keeps_user_content(tmp_path):
     bottom = tmp_path / "original.png"
     bottom.write_bytes(_png())
@@ -211,29 +238,30 @@ def test_seedream_bundled_features_follow_motif_switch_and_edit_scope(tmp_path):
     scene = "A blue teapot on a shelf."
 
     prompt, images = official.prepare_official_prompt(official.SEEDREAM, scene, [], styles, name)
-    assert "intersecting near and far planes" in prompt
-    assert "folded paper-bird silhouettes" in prompt
+    assert "extravagant chroma" in prompt
+    assert "distinct, saturated layers" in prompt
+    assert "translucent butterfly-shaped light accents" in prompt
     assert "omit them when the brief calls for undecorated space" in prompt
     assert "small floating picture-frame borders" not in prompt
     assert images == [str(reference)]
 
     edit, edit_images = official.prepare_official_prompt(official.SEEDREAM, scene, [str(content)], styles, name)
     assert "only where the edit requests a change" in edit
-    assert "intersecting near and far planes" in edit
+    assert "distinct, saturated layers" in edit
     assert "small floating picture-frame borders" in edit
-    assert "folded paper-bird silhouettes" not in edit
+    assert "translucent butterfly-shaped light accents" not in edit
     assert edit_images == [str(content), str(reference)]
 
     entry["motif_enabled"] = False
     plain, _ = official.prepare_official_prompt(official.SEEDREAM, scene, [], styles, name)
     assert "OPTIONAL STYLE MOTIFS:" not in plain
-    assert "intersecting near and far planes" in plain
+    assert "distinct, saturated layers" in plain
 
     entry["seedream_generation"] = {"feature_rendering_prompt": "Use cel shading.", "motif_clauses": []}
     entry["motif_enabled"] = True
     custom, _ = official.prepare_official_prompt(official.SEEDREAM, scene, [], styles, name)
     assert "Use cel shading." in custom
-    assert "intersecting near and far planes" not in custom
+    assert "distinct, saturated layers" not in custom
     assert "OPTIONAL STYLE MOTIFS:" not in custom
 
 

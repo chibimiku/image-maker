@@ -17,10 +17,10 @@
     ]
   },
   "fuzichoco-v2": {
-    "feature_rendering_prompt": "Separate depth with intersecting near and far planes. Carry saturated light across existing transparent surfaces and reflected edges, with harder bright breaks in front and transparent washes behind.",
+    "style_prompt": "Match the full reference's extravagant chroma and punchy value contrast within individual painted forms. Give the dominant colour family broad fields of near-maximum-chroma pigment, including the lit folds and deep coloured overlaps. Raise several substantial turning planes to luminous, high-value colour and place them directly against saturated dark planes. Give adjacent materials distinctly different hues within the main colour family. Repeat the countercolour in compact existing accents. Hold skin in its own complexion and use precise coloured contours at major overlaps.",
+    "feature_rendering_prompt": "Model each large material in distinct colour steps with room to read each step. On cloth, a luminous turning band, a rich opaque midtone and a deep chromatic crease should sit side by side, all following the same fold. On solid scenery, let top and side planes alternate between bright tinted faces and deep local colour. Give existing water, glass and sheer fabric distinct, saturated layers, combining pale luminous surfaces, darker transparent bands and visible detail underneath. Keep reflected colour on selected facing planes and carry the existing pattern through the light and shadow.",
     "motif_clauses": [
-      "one or two short picture-frame corner forms at different apparent depths",
-      "a few folded paper-bird silhouettes crossing a quiet edge"
+      "a few small translucent butterfly-shaped light accents crossing quiet depth planes"
     ]
   },
   "dall-e-v2": {
