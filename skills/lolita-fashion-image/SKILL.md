@@ -5,7 +5,7 @@ description: 从简短需求出发，搜索并保存 Lolita 洋装、袜鞋与�
 
 # Lolita 素材搜索与生图
 
-使用 `D:/code/image-maker`。先读项目的 `PROJECT_REQUIREMENTS.md` 和 `AGENTS.md` 顶部的生图规则。用户只给主题和数量也可以开始，由你补齐可逆的搭配、配色、场景和构图选择。数量按交付图片计算，并核对每张人数、每人衣装和需要不同的画风。用户要求的品牌、年份、渠道、画风和范围优先。
+从当前 Image Maker 仓库根目录运行项目命令。若当前目录不在该项目中，先定位包含 `PROJECT_REQUIREMENTS.md` 和 `tools/gpt_image2_gen.py` 的 Image Maker 工作区。先读项目的 `PROJECT_REQUIREMENTS.md` 和 `AGENTS.md` 顶部的生图规则。用户只给主题和数量也可以开始，由你补齐可逆的搭配、配色、场景和构图选择。数量按交付图片计算，并核对每张人数、每人衣装和需要不同的画风。用户要求的品牌、年份、渠道、画风和范围优先。
 
 ## 可选的性感尺度
 
@@ -42,7 +42,7 @@ description: 从简短需求出发，搜索并保存 Lolita 洋装、袜鞋与�
 4. 用项目现有 CLI 跑 GPT 生图。先加 `--dry-run` 检查当前预设、分图角色和附件数、模型、尺寸与张数。每张附不同服饰时按组调用。示例中的参数是常用搭配，按用户指定或当前配置调整。测试成果可把绝对输出目录设到 `data/test-result/<日期>/<批次>/outputs`；正式生成使用项目的日期目录。实际出图用同一命令去掉 `--dry-run`。
 
    ```powershell
-   & 'C:\Program Files\Python310\python.exe' tools/gpt_image2_gen.py --site new.aigc2d --mode generate --style $style --image $ref1 --image $ref2 --prompt $prompt --model gpt-image-2.6-sunburst --quality xhigh --complexity medium --size 3:2 --n 1 --output-subdir $outputDir --prefix $name --dry-run
+   & .\.venv\Scripts\python.exe tools/gpt_image2_gen.py --site new.aigc2d --mode generate --style $style --image $ref1 --image $ref2 --prompt $prompt --model gpt-image-2.6-sunburst --quality xhigh --complexity medium --size 3:2 --n 1 --output-subdir $outputDir --prefix $name --dry-run
    ```
 
    `--image` 按正文编号重复传参。三张服饰图就传三次，预设参考会自动放最后。带附件的 GPT 请求可能走 `/images/edits`，此时 `--mode generate` 和正文仍要求新图。保持用户选定的通道。请求失败后先核实已发请求和落盘状态，避免重复计费。
