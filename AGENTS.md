@@ -1,5 +1,13 @@
 # Image Maker Agent Guide
 
+## 交付结果时直接内嵌图片
+
+- 生成或编辑出图后，回复里必须用 Markdown 图片语法把成图直接显示出来，不能只给链接、只写文件名或只说「已生成」：
+  `![一句话说明](相对仓库根的路径)`
+- 路径写相对仓库根的路径（例如 `data/20261208/seedream/004512-51f97e24.png`）。不要用 `<...>` 尖括号包裹、不要用 `file://`、不要写绝对 Windows 路径——本机 DSH Web GUI 只把工作区相对路径的图片渲染成可点击放大的缩略图，链接写法在正文里只会变成一行文字。
+- 交付多张就逐张内嵌，先出图再补说明；`present` 的文件卡片只是额外的打开/下载入口，不能替代正文里的内嵌预览。
+- 实验/对照批次同样处理：成品图按上面的写法显示，调试转储和中间候选不必内嵌。
+
 ## AIGC2D 生图参考图上传授权
 
 我授权将我在本项目中明确指定为生图参考的原始图片上传到 `https://new.aigc2d.com`（AIGC2D），仅用于完成我请求的生图任务。
@@ -119,7 +127,7 @@
 
 > **2026-10-31 6345dcbd-fix 右下裸足重画（Gemini edit）**：用户指出`6345dcbd-fix_130954-455e84.png`右侧那只脚突兀、关节不对（悬空无踝、脚趾钩状线、贴边被裁）。以该图为唯一附件走`aigc2d`/`gemini-3-pro-image-preview`/2K/2:3/`face_quality_boost=False`/360s/`retry_limit=0`一次请求（47.0s），prompt只针对该脚：小腿从裙摆下缘→踝骨/脚跟/足弓/脚背→脚掌落苔藓，正好五趾、趾节趾甲方向正确、整脚在画面内不裁边，其余保持不变。产物`data/20261031/6345dcbd-footfix_132347-385065.png`（1696x2528）。目检：踝关节与脚跟成立、五趾结构正确（外旋坐姿下大脚趾在外侧）、不裁边；脸/双手/树枝/裙摆/背景基本不变；残留局限为趾甲偏规整、脚背偏大。证据`data/test-result/20261031/fix-6345dcbd/foot-fix/`（README/summary/脚部前后对照foot_before_after/整图与脸手对照/可复跑脚本）。未改生产代码/config/画风，未commit/重启。
 
-> **2026-10-31 成年版粉鞋踏春（Gemini/tinkle，用户要求更性感→换成年角色）**：用户先要求把上一张幼态少女画得更性感「到允许范围最大值」，说明幼态角色不做性化后用户选择「换一个明确成年的原创角色重新画」。新图走同通道`aigc2d`/`gemini-3-pro-image-preview`/2K/2:3/`face_quality_boost=False`/360s/`retry_limit=0`一次请求（74.5s），附件仍为用户鞋照（内容参考，锁鞋型）+`tinkle-style`全幅参考；角色写明约25岁/成熟脸与眼神/7.5头身/成年肩宽与胸腰臀比例、禁童颜幼态；服装墨黑×桃粉改良旗袍式lolita（削肩一字领、背部交叉缎带镂空、收腰腰封、牡丹刺绣盘扣、及膝高开衩、薄纱蕾丝、蕾丝袜边），性感止于着装层面（无露点/无露骨姿势）。产物`data/20261031/spring-lolita-adult_132147-2ce531.png`（1696x2528）。目检：成年体型与成熟脸成立、鞋款与参考一致、桃柳溪桥踏春、手/腿/鞋无畸形无文字；相比上一张更接近tinkle的宝石对比。证据`data/test-result/20261031/spring-adult/`（README/summary/局部核查/可复跑脚本）。未改生产代码/config/画风，未commit/重启。
+> **2026-10-31 成年版粉鞋踏春（Gemini/tinkle，用户要求更性感）**：用户先要求把上一张幼态少女画得更性感「到允许范围最大值」，说明幼态角色不做性化后用户选择「换一个明确成年的原创角色重新画」。新图走同通道`aigc2d`/`gemini-3-pro-image-preview`/2K/2:3/`face_quality_boost=False`/360s/`retry_limit=0`一次请求（74.5s），附件仍为用户鞋照（内容参考，锁鞋型）+`tinkle-style`全幅参考；角色写明约25岁/成熟脸与眼神/7.5头身/成年肩宽与胸腰臀比例、禁童颜幼态；服装墨黑×桃粉改良旗袍式lolita（削肩一字领、背部交叉缎带镂空、收腰腰封、牡丹刺绣盘扣、及膝高开衩、薄纱蕾丝、蕾丝袜边），性感止于着装层面（无露点/无露骨姿势）。产物`data/20261031/spring-lolita-adult_132147-2ce531.png`（1696x2528）。目检：成年体型与成熟脸成立、鞋款与参考一致、桃柳溪桥踏春、手/腿/鞋无畸形无文字；相比上一张更接近tinkle的宝石对比。证据`data/test-result/20261031/spring-adult/`（README/summary/局部核查/可复跑脚本）。未改生产代码/config/画风，未commit/重启。
 
 > **2026-10-31 粉鞋踏春少女（Gemini/tinkle，鞋款参考）**：用户发粉色厚底玛丽珍鞋实拍图，要求 Gemini 接口画「穿这双鞋的少女踏春」，tinkle 画风、长发、lolita×sweet lolita×chinese lolita。走`aigc2d`/`gemini-3-pro-image-preview`/2K/2:3/`face_quality_boost=False`/360s/`retry_limit=0`一次请求（83.2s），两张附件：image1=用户鞋照（内容参考，要求鞋型/漆皮/鞋头大蝴蝶结/脚踝搭扣/厚底粗跟/白蕾丝短袜一致且不裁脚），image2=`tinkle-style`全幅参考（priority，头段用生产压缩规格）；图后自定义「图片角色」块＋`REF_PRIORITY_POSTAMBLE`，正文经`{content}`注入，未叠加通用content-lock（该固件假设只有一张画风图）。产物`data/20261031/spring-lolita_131430-738c0c.jpg`（1696x2528）。目检：鞋款与参考一致（跟型由弧形粗跟变方块跟）、长发+桃花簪、立领盘扣牡丹刺绣的中华风sweet lolita、桃花柳条溪畔踏春、手/腿/鞋无畸形无文字；画风只部分迁移——tinkle的发丝高光与眼睛在，但整体更粉更柔、对比低于tinkle参考。证据`data/test-result/20261031/spring-shoes/`（README/summary/reference-shoes/shoes-compare/局部核查/可复跑脚本）。未改生产代码/config/画风，未commit/重启。
 
