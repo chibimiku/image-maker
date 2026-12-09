@@ -1,0 +1,11 @@
+{
+  "host": "<REMOTE_HOST>",
+  "port": 12345,
+  "user": "<REMOTE_USER>",
+  "host_key_sha256": "<SHA256_FINGERPRINT>",
+  "runtime": "/root/h3-runtime",
+  "models": "/root/autodl-tmp/h3/models",
+  "output": "/root/autodl-tmp/h3/results",
+  "api": "http://127.0.0.1:8188",
+  "comfy_commit": "<COMFYUI_COMMIT>"
+}
