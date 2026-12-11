@@ -118,21 +118,63 @@ def _portrait_guides(profile, defaults, has_reference):
     return "\n".join(details), "\n".join(lines)
 
 
-def build_seedream_style_request(styles, style_name, content, content_images):
+def _style_settings(styles, style_name):
     """Borrow drawing treatment while maintaining the subject's design."""
     entry = styles.get(style_name)
     if entry is None or not style_enabled(styles, style_name) or is_wardrobe_style(style_name, entry):
         raise ValueError(f"Seedream 只能选择已启用的画风预设：{style_name}")
     normalized = normalize_style_entry(entry)
-    images = list(content_images)
     profile = entry.get("seedream_generation") if isinstance(entry, dict) else None
     profile = profile if isinstance(profile, dict) else {}
     features = _read_profiles(_FEATURE_PROFILES).get(style_name, {})
-    style_text = (
+    return entry, normalized, profile, features
+
+
+def _style_text(styles, style_name, normalized, profile, features):
+    return (
         str(profile.get("style_prompt", features.get("style_prompt")) or "").strip()
         or style_prompt_gpt(styles, style_name)
         or normalized["prompt_compressed"] or normalized["prompt"]
     )
+
+
+def seedream_head_redraw_style(styles, style_name):
+    """Carry explicit drawing treatment and portrait details into a fresh redraw."""
+    if not style_name:
+        return "", []
+    entry, normalized, profile, features = _style_settings(styles, style_name)
+    use_images = profile.get("style_images_enabled") is not False
+    text = _style_text(styles, style_name, normalized, profile, features)
+    if not use_images:
+        text = str(profile.get("text_style_prompt") or "").strip() or text
+    details, skin = _portrait_guides(profile, _read_profiles(_PORTRAIT_PROFILES).get(style_name, {}), False)
+    tonal = _tonal_guide(_read_profiles(_TONAL_PROFILES).get(style_name, {}), profile.get("tonal_rendering"))
+    surface = str(profile.get("surface_rendering_prompt") or "").strip()
+    rendering = (entry.get("generation_rendering_clauses") or []) if isinstance(entry, dict) else []
+    lines = (
+        text, details, skin, tonal, "\n".join(str(clause).strip() for clause in rendering if str(clause).strip()),
+        str(profile.get("rendering_prompt", features.get("rendering_prompt")) or "").strip(),
+        str(profile.get("feature_rendering_prompt", features.get("feature_rendering_prompt")) or "").strip(),
+        f"Clothing and accessory rendering: {surface} {_SURFACE_SCOPE}" if surface else "",
+    )
+    reference = normalized["ref_image"]
+    crops = []
+    if use_images and reference and isinstance(entry, dict) and entry.get("reference_details_enabled") is True:
+        specs = profile.get("reference_detail_crops", entry.get("reference_detail_crops")) or []
+        portrait_specs = [spec for spec in specs if isinstance(spec, dict) and spec.get("role") in {"face_eyes", "hair"}]
+        if portrait_specs:
+            crops = detail_reference_paths(
+                {**entry, "reference_detail_crops": portrait_specs}, _PROJECT_ROOT / reference,
+                grayscale_roles=("face_eyes", "hair"),
+            )
+    return "\n\n".join(filter(None, lines)), crops
+
+
+def build_seedream_style_request(styles, style_name, content, content_images):
+    """Borrow drawing treatment while maintaining the subject's design."""
+    entry, normalized, profile, features = _style_settings(styles, style_name)
+    images = list(content_images)
+    style_text = _style_text(styles, style_name, normalized, profile, features)
     feature_rendering = str(
         profile.get("feature_rendering_prompt", features.get("feature_rendering_prompt")) or ""
     ).strip()

@@ -590,6 +590,63 @@ def test_app_window_startup_keeps_saved_style(qapp):
     )
 
 
+def test_app_hybrid_generation_waits_for_head_selection(qapp, monkeypatch, tmp_path):
+    from PyQt6.QtCore import QEventLoop, QTimer
+    from PyQt6.QtWidgets import QDialog
+    from modules.image_generation import official_image_tab as tab
+
+    app_module = load_module("app_module_seedream_gemini", "app.py", block_onnxruntime=True)
+    window = app_module.AppWindow()
+    widget = window.official_image_tab
+    widget.provider.setCurrentIndex(widget.provider.findData(tab.hybrid.MODE))
+    widget.prompt.setPlainText("An adult in a star observatory.")
+    original = str(create_png(tmp_path / "seedream.png"))
+    final = str(create_png(tmp_path / "gemini.png"))
+    box = [.2, .1, .7, .5]
+    calls = []
+    plan = {}
+    monkeypatch.setattr(tab.hybrid, "prepare", lambda *args: plan)
+    monkeypatch.setattr(tab.hybrid, "generate_seedream", lambda *args, **kwargs: original)
+
+    class CropDialog:
+        def __init__(self, image, parent):
+            assert image == original and parent is widget
+
+        def setWindowTitle(self, _title):
+            pass
+
+        def exec(self):
+            return QDialog.DialogCode.Accepted
+
+        def specification(self):
+            return {"box": box}
+
+    def redraw(request, image, region, *, log):
+        calls.append((request, image, region))
+        return {"saved_files": [final]}
+
+    monkeypatch.setattr(tab, "ReferenceCropDialog", CropDialog)
+    monkeypatch.setattr(tab.hybrid, "inspect_head_box", lambda image, region: None)
+    monkeypatch.setattr(tab.hybrid, "generate_gemini", redraw)
+
+    def wait_for_worker():
+        loop = QEventLoop()
+        widget._worker.finished.connect(loop.quit)
+        QTimer.singleShot(5000, loop.quit)
+        loop.exec()
+        assert widget._worker is None
+
+    widget.generate.click()
+    wait_for_worker()
+    assert widget.files.currentData() == original
+    assert not calls and widget.finish_hybrid.isEnabled() and not widget.finish_hybrid.isHidden()
+    widget.finish_hybrid.click()
+    wait_for_worker()
+    assert calls == [(plan, original, box)]
+    assert widget.files.currentData() == final and widget.finish_hybrid.isHidden()
+    window.close()
+
+
 @pytest.mark.parametrize(("style_images", "editing"), [(True, False), (True, True), (False, False)])
 def test_app_official_generation_tab_uses_saved_seedream_settings(qapp, monkeypatch, tmp_path, style_images, editing):
     import base64

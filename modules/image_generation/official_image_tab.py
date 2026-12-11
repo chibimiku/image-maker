@@ -14,6 +14,8 @@ from PyQt6.QtWidgets import (
 from modules.image_generation.gpt_image2_tab import ResizableImagePreview
 from modules.image_generation.ref_image_grid import RefImageGrid
 from modules.others import official_image_api as official
+from modules.others import seedream_gemini as hybrid
+from utils.style_reference_widget import ReferenceCropDialog
 
 
 FIELDS = {
@@ -55,6 +57,7 @@ NOTES = {
     official.SEEDREAM: ("每次 1 张，最多 10 张参考图，透明背景使用 PNG。"
                         "选择画风会自动使用预设提示词和可用的画风参考图。"
                         "素材图用于人物或场景，编辑时请把完整底图放在第一张。"),
+    hybrid.MODE: "先用 Seedream 生成首图，再框选头脸。Gemini 使用头脸裁片和原素材重新绘制整张画。",
 }
 
 
@@ -154,15 +157,13 @@ class OfficialImageWorker(QThread):
     result = pyqtSignal(list)
     error = pyqtSignal(str)
 
-    def __init__(self, provider, settings, prompt, images, parent, *, moss_layout=False):
+    def __init__(self, generate, parent):
         super().__init__(parent)
-        self.request = (provider, settings, prompt, images)
-        self.moss_layout = moss_layout
+        self.generate = generate
 
     def run(self):
         try:
-            self.result.emit(official.generate_official_image(
-                *self.request, log=self.log.emit, moss_layout=self.moss_layout))
+            self.result.emit(self.generate(self.log.emit))
         except Exception as exc:
             self.error.emit(str(exc))
 
@@ -175,11 +176,13 @@ class OfficialImageWidget(QWidget):
         self.config_path = config_path
         self.get_styles = get_styles
         self._worker = None
+        self._pending_hybrid = None
         layout = QVBoxLayout(self)
         row = QHBoxLayout()
         self.provider = QComboBox()
         for key, label in official.LABELS.items():
             self.provider.addItem(label, key)
+        self.provider.addItem(hybrid.LABEL, hybrid.MODE)
         row.addWidget(self.provider)
         self.moss_mode = QComboBox()
         self.moss_mode.setAccessibleName("MOSS-Image 输入模式")
@@ -187,7 +190,7 @@ class OfficialImageWidget(QWidget):
         self.moss_mode.addItem("布局 JSON", "layout")
         row.addWidget(self.moss_mode)
         settings = QPushButton("配置此接口")
-        settings.clicked.connect(lambda: self.settings_requested.emit(self.provider.currentData()))
+        settings.clicked.connect(lambda: self.settings_requested.emit(self._settings_provider()))
         row.addWidget(settings)
         row.addStretch()
         layout.addLayout(row)
@@ -239,6 +242,9 @@ class OfficialImageWidget(QWidget):
         self.generate = QPushButton("开始生成")
         self.generate.clicked.connect(self._start)
         inputs.addWidget(self.generate)
+        self.finish_hybrid = QPushButton("框选头脸并用 Gemini 重画")
+        self.finish_hybrid.clicked.connect(self._continue_hybrid)
+        inputs.addWidget(self.finish_hybrid)
         self.status = QLabel()
         self.status.setWordWrap(True)
         inputs.addWidget(self.status)
@@ -274,11 +280,17 @@ class OfficialImageWidget(QWidget):
         provider = self.provider.currentData()
         layout_mode = self._is_layout_mode()
         self.capabilities.setText(NOTES[provider])
-        self.image_section.setVisible(bool(official.REFERENCE_LIMITS[provider]))
+        self.image_section.setVisible(bool(official.REFERENCE_LIMITS[self._settings_provider()]))
         self.moss_mode.setVisible(provider == official.MOSS)
         self.style.setVisible(not layout_mode)
         self.prompt.setVisible(not layout_mode)
         self.layout_section.setVisible(layout_mode)
+        self.finish_hybrid.setVisible(provider == hybrid.MODE and self._pending_hybrid is not None)
+        self.generate.setText("生成 Seedream 首图" if provider == hybrid.MODE else "开始生成")
+
+    def _settings_provider(self):
+        provider = self.provider.currentData()
+        return official.SEEDREAM if provider == hybrid.MODE else provider
 
     def _is_layout_mode(self):
         return self.provider.currentData() == official.MOSS and self.moss_mode.currentData() == "layout"
@@ -338,6 +350,9 @@ class OfficialImageWidget(QWidget):
         if self._worker is not None:
             return
         provider = self.provider.currentData()
+        if provider == hybrid.MODE:
+            self._start_hybrid()
+            return
         layout_mode = self._is_layout_mode()
         style = "" if layout_mode else self.style.currentData()
         try:
@@ -351,15 +366,61 @@ class OfficialImageWidget(QWidget):
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "官方接口", str(exc))
             return
+        request_label = "布局 JSON" if layout_mode else f"{style or '不附加画风'} · {len(images)} 张参考图"
+        self.status.setText(f"正在请求 {official.LABELS[provider]} · {request_label}")
+        self._run(lambda log: official.generate_official_image(
+            provider, config, prompt, images, log=log, moss_layout=layout_mode), self._show_results, request_label)
+
+    def _start_hybrid(self):
+        try:
+            plan = hybrid.prepare(self.config_path, self.prompt.toPlainText(), self.references.paths(),
+                                  self.get_styles() or {}, self.style.currentData())
+        except (OSError, ValueError) as exc:
+            self._show_error(str(exc))
+            return
+        self.status.setText("正在生成 Seedream 首图…")
+
+        def show_first(paths):
+            self._pending_hybrid = (plan, paths[0])
+            self._show_results(paths)
+            self.finish_hybrid.setVisible(True)
+            self.status.setText("Seedream 首图已保存。请框选头脸和发际线，再用 Gemini 重画。")
+
+        self._run(lambda log: [hybrid.generate_seedream(plan, log=log)], show_first)
+
+    def _continue_hybrid(self):
+        if self._worker is not None or self._pending_hybrid is None:
+            return
+        plan, seedream_file = self._pending_hybrid
+        try:
+            dialog = ReferenceCropDialog(seedream_file, parent=self)
+            dialog.setWindowTitle("选择 Gemini 的头脸参考 · 包含发冠、刘海和下巴")
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+            box = dialog.specification()["box"]
+            hybrid.inspect_head_box(seedream_file, box)
+        except (OSError, ValueError) as exc:
+            self._show_error(str(exc))
+            return
+
+        def show_final(paths):
+            self._pending_hybrid = None
+            self.finish_hybrid.setVisible(False)
+            self._show_results(paths)
+
+        self.status.setText("正在用 Gemini 重新绘制整张图…")
+        self._run(lambda log: hybrid.generate_gemini(plan, seedream_file, box, log=log)["saved_files"], show_final)
+
+    def _run(self, generate, on_result, request_label=""):
         self.generate.setEnabled(False)
         self.provider.setEnabled(False)
         self.moss_mode.setEnabled(False)
-        request_label = "布局 JSON" if layout_mode else f"{style or '不附加画风'} · {len(images)} 张参考图"
-        self.status.setText(f"正在请求 {official.LABELS[provider]} · {request_label}")
-        self._worker = OfficialImageWorker(provider, config, prompt, images, self, moss_layout=layout_mode)
-        self._worker.log.connect(lambda message: self.status.setText(f"{message} · {request_label}"))
+        self.finish_hybrid.setEnabled(False)
+        self._worker = OfficialImageWorker(generate, self)
+        self._worker.log.connect(lambda message: self.status.setText(
+            f"{message} · {request_label}" if request_label else message))
         self._worker.error.connect(self._show_error)
-        self._worker.result.connect(self._show_results)
+        self._worker.result.connect(on_result)
         self._worker.finished.connect(self._finish)
         self._worker.start()
 
@@ -376,6 +437,7 @@ class OfficialImageWidget(QWidget):
         self.generate.setEnabled(True)
         self.provider.setEnabled(True)
         self.moss_mode.setEnabled(True)
+        self.finish_hybrid.setEnabled(True)
         self._worker.deleteLater()
         self._worker = None
 

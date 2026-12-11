@@ -221,6 +221,87 @@ def test_seedream_style_keeps_character_design_separate_from_grayscale_face_refe
     assert "For unspecified heels, use clear crystal." not in edited
 
 
+def test_seedream_hybrid_cli_resumes_with_only_original_assets_and_head_crop(monkeypatch, tmp_path, capsys):
+    from modules.others import seedream_gemini as hybrid
+    from tools import seedream_gen
+
+    monkeypatch.setattr(seedream_gen, "ROOT", tmp_path)
+    monkeypatch.setattr(seedream_gen, "load_styles_file", lambda _: {})
+    monkeypatch.setattr(hybrid.official.api, "get_api_config", lambda **_: {"api_key": "stub"})
+    monkeypatch.setattr(official, "load_official_settings", lambda *_args, **_kwargs: {
+        **official.DEFAULTS[official.SEEDREAM], "api_key": "ark-stub",
+    })
+    sample = tmp_path / "product.png"
+    original = tmp_path / "seedream.png"
+    final = tmp_path / "generated.png"
+    sample.write_bytes(_png("red"))
+    original.write_bytes(_png("blue"))
+    Image.new("RGB", (128, 192), "green").save(final, format="JPEG")
+    calls = []
+
+    def first(provider, settings, prompt, images, **kwargs):
+        calls.append((provider, prompt, images))
+        return [str(original)]
+
+    def second(**kwargs):
+        calls.append(kwargs)
+        return [str(final)]
+
+    monkeypatch.setattr(official, "generate_official_image", first)
+    monkeypatch.setattr(official.api, "generate_image_aigc2d", second)
+    monkeypatch.setattr(official.api, "resolve_save_dir", lambda *_: str(tmp_path))
+    args = ["--hybrid", "--prompt", "Draw the astrologer wearing the dress from Image 1.", "--image", str(sample)]
+    assert seedream_gen.main([*args, "--dry-run"]) == 0
+    preview = json.loads(capsys.readouterr().out)
+    assert preview["gemini"]["reference_images"] == [str(sample), "<Seedream 头脸裁片>"]
+    assert "stub" not in str(preview) and not calls
+
+    assert seedream_gen.main(args) == 0
+    first_result = json.loads(capsys.readouterr().out)
+    assert first_result["status"] == "awaiting_head_box"
+    assert first_result["seedream_file"] == str(original)
+    assert not first_result["saved_files"] and len(calls) == 1
+
+    assert seedream_gen.main([*args, "--seedream-image", str(original), "--head-box", ".25", ".1", ".75", ".45"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert len(calls) == 2 and result["saved_files"] == [str(final.with_suffix(".jpg"))]
+    assert calls[1]["model"] == hybrid.DEFAULT_MODEL and calls[1]["aspect_ratio"] == "2:3"
+    assert calls[1]["image_paths"] == [str(sample), result["head_reference"]]
+    assert "Image 2 is a cropped Seedream head study" in calls[1]["prompt"]
+    with Image.open(result["head_reference"]) as crop:
+        assert crop.size == (64, 68)
+
+
+def test_seedream_hybrid_resume_keeps_style_rules_and_only_detail_references(monkeypatch, tmp_path):
+    from functools import partial
+    from modules.others import seedream_gemini as hybrid
+    from utils import seedream_style
+
+    preset = tmp_path / "style.png"
+    material = tmp_path / "dress.png"
+    preset.write_bytes(_png("blue"))
+    material.write_bytes(_png("green"))
+    monkeypatch.setattr(official.api, "get_api_config", lambda **_: {})
+    monkeypatch.setattr(seedream_style, "detail_reference_paths", partial(
+        seedream_style.detail_reference_paths, cache_dir=tmp_path / "crops"))
+    styles = {"ink": {"ref_image": str(preset), "prompt_gpt": "Fine tinted contours.",
+                      "reference_details_enabled": True, "reference_detail_crops": [
+                          {"source_sha256": file_hash(preset), "role": "face_eyes", "box": [0, 0, .5, .5]},
+                      ], "seedream_generation": {"skin_rendering_prompt": "Luminous pale skin."}}}
+    plan = hybrid.prepare(tmp_path / "config.json", "Use the dress in Image 1.", [str(material)], styles, "ink",
+                          skip_seedream=True, dry_run=True)
+    preview = hybrid.describe(plan)
+    assert preview["seedream"] is None
+    images = preview["gemini"]["reference_images"]
+    assert images[0] == str(material) and len(images) == 3 and str(preset) not in images
+    with Image.open(images[1]) as crop:
+        pixel = crop.getpixel((0, 0))
+        assert crop.size == (64, 96) and len(set(pixel)) == 1
+    prompt = preview["gemini"]["prompt"]
+    assert "Fine tinted contours." in prompt and "Luminous pale skin." in prompt
+    assert "Image 2 is a grayscale art-style study" in prompt and "Image 3 is a cropped Seedream head study" in prompt
+
+
 def test_seedream_generation_can_override_style_crops_without_changing_edits(tmp_path):
     reference = tmp_path / "style.png"
     bottom = tmp_path / "bottom.png"
