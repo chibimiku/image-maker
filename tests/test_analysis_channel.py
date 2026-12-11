@@ -108,6 +108,78 @@ def analyzer(qapp, monkeypatch, tmp_path):
     return widget
 
 
+@pytest.mark.parametrize(("channel", "accept_crop"), [("seedream", True), ("seedream-gemini", True), ("seedream-gemini", False)])
+def test_analysis_official_generation_dispatches_and_keeps_the_task_channel(analyzer, monkeypatch, tmp_path, channel, accept_crop):
+    from pathlib import Path
+    from time import monotonic
+    from PIL import Image
+    from PyQt6.QtTest import QTest
+    from modules.image_analysis import official_generation as generation
+
+    analyzer.generation_channels[channel].setChecked(True)
+    snapshot = analyzer._snapshot_analysis_options(None, ["refined"])
+    assert snapshot["channel"] == channel
+    assert analyzer._gpt_pipeline_ui_state()["channel"] == channel
+    assert not analyzer.gemini_audit_retry.isEnabled()
+    assert not analyzer._compute_gpt_prompts_for_task(["refined"])
+    analyzer.gen_channel_gemini.setChecked(True)
+    config = {**generation.official.DEFAULTS["seedream"], "api_key": "stub"}
+    monkeypatch.setattr(generation.official, "load_official_settings", lambda *a, **kw: dict(config))
+    args = []
+
+    def fake_seedream(plan, *, log):
+        args.append(("seedream", plan["seedream"]["settings"]["size"], plan["seedream"]["prompt"]))
+        first = tmp_path / "seedream-input.png"
+        Image.new("RGB", (128, 192), "pink").save(first)
+        return str(first)
+
+    def fake_gemini(plan, first, box, **options):
+        args.append(("gemini", Path(first).name, list(box)))
+        result = tmp_path / "gemini-output.jpg"
+        Image.new("RGB", (128, 192), "red").save(result)
+        return {"saved_files": [str(result)]}
+
+    monkeypatch.setattr(generation.hybrid, "generate_seedream", fake_seedream)
+    monkeypatch.setattr(generation.hybrid, "generate_gemini", fake_gemini)
+    analysis_file = tmp_path / "analysis.json"
+    analysis_file.write_text("{}", encoding="utf-8")
+    context = {"task_hash": "12345678", "style_name": "默认(无附加)", "aspect_ratio": "2:3",
+               "refined_prompt": "An adult wearing a rose-pink dress.", "analysis_json_path": str(analysis_file)}
+
+    def wait_until(condition):
+        deadline = monotonic() + 4
+        while not condition() and monotonic() < deadline:
+            QTest.qWait(10)
+        assert condition()
+
+    try:
+        assert analyzer.trigger_image_generation("refined", is_auto=True, prompt_bundle=context,
+                                                 channel=snapshot["channel"])
+        if channel == "seedream-gemini":
+            wait_until(lambda: analyzer._head_crop_dialog is not None)
+            assert not analyzer._img_gen_countdown.is_running()
+            assert args == [("seedream", "1664x2496", context["refined_prompt"])]
+            dialog = analyzer._head_crop_dialog[1]
+            if accept_crop:
+                dialog.box = [.25, .1, .75, .5]
+                dialog.accept()
+            else:
+                dialog.reject()
+        wait_until(lambda: not analyzer._active_img_threads)
+        assert args[0] == ("seedream", "1664x2496", context["refined_prompt"])
+        if channel == "seedream-gemini" and accept_crop:
+            assert args[1] == ("gemini", "seedream-input.png", [.25, .1, .75, .5])
+        else:
+            assert len(args) == 1
+        assert bool(list(tmp_path.glob("12345678_*"))) is accept_crop
+        assert analyzer.gen_channel_gemini.isChecked()
+    finally:
+        analyzer.dismiss_analysis_head_crops()
+        for thread in analyzer._active_img_threads:
+            thread.request_cancel()
+            thread.wait(3000)
+
+
 def test_channel_radios_exist_and_default_to_gpt_recipe(analyzer):
     assert analyzer.gen_channel_gpt.isChecked() is True
     assert analyzer.gen_channel_gemini.isChecked() is False

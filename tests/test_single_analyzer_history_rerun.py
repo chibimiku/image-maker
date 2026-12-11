@@ -923,6 +923,23 @@ def test_channel_override_generates_with_gemini_while_ui_stays_on_gpt(qapp, monk
     widget.close()
 
 
+@pytest.mark.parametrize("channel", ["seedream", "seedream-gemini"])
+def test_official_generation_history_uses_original_channel(qapp, monkeypatch, tmp_path, channel):
+    widget = _isolated_widget(monkeypatch, tmp_path)
+    widget.gen_channel_gemini.setChecked(True)
+    source = tmp_path / "scene.png"
+    Image.new("RGB", (48, 64)).save(source)
+    record = _insert_record(widget, 1, "success", str(source), task_hash="1234beef")
+    record.update(refined_prompt="An adult astrologer.", generation_params={"channel": channel})
+    calls = []
+    monkeypatch.setattr(widget, "trigger_image_generation", lambda *a, **kwargs: calls.append(kwargs) or True)
+
+    assert widget._rerun_gemini_generation(record, prompt_types=["refined"])
+    assert calls[0]["channel"] == channel
+    assert widget.gen_channel_gemini.isChecked()
+    widget.close()
+
+
 def test_gemini_rerun_dialog_defaults_and_requires_a_prompt(qapp, monkeypatch, tmp_path):
     from modules.image_analysis.history_pickup import GeminiRerunDialog
 

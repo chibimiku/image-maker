@@ -247,6 +247,9 @@ class AppWindow(QWidget):
         tray = getattr(self, "_tray", None)
         if tray is not None and tray.handle_close_event(event):
             return
+        cancel_crop = getattr(getattr(self, "single_analyzer_tab", None), "dismiss_analysis_head_crops", None)
+        if cancel_crop is not None:
+            cancel_crop()
         from utils.gui_shutdown import defer_close_until_threads_finish
         if not defer_close_until_threads_finish(self, event):
             super().closeEvent(event)

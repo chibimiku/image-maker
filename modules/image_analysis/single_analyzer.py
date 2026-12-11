@@ -41,6 +41,10 @@ from utils.output_isolation import resolve_output_target
 from utils.age_limit import (AGE_LIMIT_DEFAULT, AGE_LIMIT_FIELD, ensure_age_limit,
                              normalize_age_limit)
 from modules.image_analysis.dir_batch_selector import DirectoryBatchSelectorDialog
+from modules.image_analysis.official_generation import (
+    AnalysisOfficialImageWorker, LABELS as ANALYSIS_OFFICIAL_CHANNELS, prepare_analysis_generation,
+)
+from modules.others import seedream_gemini
 
 logger = logging.getLogger("whatai_logger")
 
@@ -2704,6 +2708,7 @@ class SingleAnalyzerWidget(QWidget):
     queued_log = pyqtSignal(str)
 
     def closeEvent(self, event):
+        self.dismiss_analysis_head_crops()
         from utils.gui_shutdown import defer_close_until_threads_finish
         if not defer_close_until_threads_finish(self, event):
             super().closeEvent(event)
@@ -2751,6 +2756,8 @@ class SingleAnalyzerWidget(QWidget):
 
         # 【新增】用来保存正在执行的生图线程池，防止被垃圾回收
         self._active_img_threads = []
+        self._head_crop_queue = []
+        self._head_crop_dialog = None
         self._auto_gen_groups = {}
         self._img_gen_running = False
         self._img_gen_deadline = None
@@ -2960,7 +2967,7 @@ class SingleAnalyzerWidget(QWidget):
         style_select_layout.addWidget(self.style_ref_mode_combo)
         self.main_style_combo.currentTextChanged.connect(self._on_style_changed)
 
-        # ---- 生图通道：Gemini（老逻辑）/ gpt-image-2（gpt 专用短锚 + 画风参考图 + 工序加工）----
+        # 生图通道与分析配置独立。
         from PyQt6.QtWidgets import QRadioButton, QButtonGroup
         channel_row = QHBoxLayout()
         channel_row.addWidget(QLabel("生图通道:"))
@@ -2968,10 +2975,13 @@ class SingleAnalyzerWidget(QWidget):
         self.gen_channel_gemini = QRadioButton("Gemini")
         self.gen_channel_gpt = QRadioButton("gpt-image-2 + 艺术风格")
         self.gen_channel_gemini.setChecked(True)
-        self.gen_channel_group.addButton(self.gen_channel_gemini, 0)
-        self.gen_channel_group.addButton(self.gen_channel_gpt, 1)
-        channel_row.addWidget(self.gen_channel_gemini)
-        channel_row.addWidget(self.gen_channel_gpt)
+        self.generation_channels = {"gemini": self.gen_channel_gemini, "gpt-image": self.gen_channel_gpt}
+        for channel, label in ANALYSIS_OFFICIAL_CHANNELS.items():
+            self.generation_channels[channel] = QRadioButton(label)
+        self.generation_channels[seedream_gemini.MODE].setToolTip("Seedream 首图完成后框选头脸，再由 Nano Banana 3 重画。")
+        for index, button in enumerate(self.generation_channels.values()):
+            self.gen_channel_group.addButton(button, index)
+            channel_row.addWidget(button)
         # 「首图审计 + 重画」只作用于 Gemini 直出（gpt 通道已有身份/人体/终审门禁）。
         # 放在通道这一行：不新增常驻行（布局契约：gpt 通道只多两行工序/参数），且始终可见。
         self.gemini_audit_retry = QCheckBox("首图审计")
@@ -3140,7 +3150,6 @@ class SingleAnalyzerWidget(QWidget):
         self.gpt_param_row.setLayout(q_row)
         layout.addWidget(self.gpt_param_row)
 
-        self.gen_channel_gemini.toggled.connect(lambda _checked: self._on_gen_channel_changed())
         self._on_gen_channel_changed()
         self._load_gpt_pipeline_ui()
         self._connect_gpt_pipeline_signals()
@@ -3943,7 +3952,7 @@ class SingleAnalyzerWidget(QWidget):
             f"来源图：{os.path.basename(source) if source else '不可用'}",
             f"画风：{style_name}",
             f"画幅：{aspect_ratio}",
-            f"生图通道：{'gpt-image' if channel == 'gpt-image' else 'Gemini'}",
+            f"生图通道：{self._generation_channel_label(channel)}",
             f"任务号：{record.get('task_hash') or '（新建）'}（沿用原任务号，发布器仍能关联投稿 JSON）",
         ]
         if checkpoint_path:
@@ -3951,6 +3960,19 @@ class SingleAnalyzerWidget(QWidget):
         if str(record.get('status') or '').lower() in ('error', 'timeout', 'refused'):
             lines.append(f"原状态：{record.get('status_text') or record.get('status')}")
         return lines
+
+    @staticmethod
+    def _generation_channel_label(channel):
+        return ANALYSIS_OFFICIAL_CHANNELS.get(channel, "gpt-image" if channel == "gpt-image" else "Gemini")
+
+    @staticmethod
+    def _history_generation_channel(record):
+        params = record.get("generation_params")
+        options = record.get("analysis_options")
+        recorded = (params.get("channel") if isinstance(params, dict) else None) or (
+            options.get("channel") if isinstance(options, dict) else None)
+        recorded = str(recorded or "").strip()
+        return recorded if recorded in ANALYSIS_OFFICIAL_CHANNELS or recorded == "gpt-image" else "gemini"
 
     def _offer_analysis_rerun(self, record, channel=None, checkpoint_path=""):
         """重新分析一次这条记录的源图（分析产物丢了 / 只有断点没产物时用）。"""
@@ -3969,11 +3991,7 @@ class SingleAnalyzerWidget(QWidget):
         if self._pipeline_pending_for_hash(task_hash):
             QMessageBox.information(self, "任务进行中", "该任务还有生图/后处理线程在跑，请等它结束后再重跑。")
             return False
-        result_json = record.get("result_json") if isinstance(record.get("result_json"), dict) else {}
-        params = record.get("generation_params") if isinstance(record.get("generation_params"), dict) else {}
-        record_channel = str(params.get("channel") or "").strip()
-        if not channel:
-            channel = "gpt-image" if record_channel == "gpt-image" else "gemini"
+        channel = channel or self._history_generation_channel(record)
         dialog = AnalysisRerunDialog(
             self._analysis_rerun_summary(record, channel, checkpoint_path), channel, self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
@@ -3984,11 +4002,11 @@ class SingleAnalyzerWidget(QWidget):
             QMessageBox.information(self, "没有可生图的提示词",
                                     "重新分析后要生成图片，请至少勾选一种提示词。")
             return False
-        channel_text = "gpt-image" if channel == "gpt-image" else "Gemini"
+        channel_text = self._generation_channel_label(channel)
         self.log_msg(f"🔁 重新分析：线程#{record.get('thread_no', '?')} / {task_hash or '无任务号'}"
                      f" → {os.path.basename(source_path)}（通道 {channel_text}，"
                      f"{'分析后自动生图' if gen_targets else '只做分析'}）")
-        return bool(self._rerun_history_record(record, gen_targets=gen_targets,
+        return bool(self._rerun_history_record(record, gen_targets=gen_targets, channel=channel,
                                                header_note=f"拾取历史 → 重新分析（{channel_text}）"))
 
     # -------- Gemini 生图重跑（没有 GPT 断点时的「拾取历史」） --------
@@ -4007,7 +4025,7 @@ class SingleAnalyzerWidget(QWidget):
                         "original_prompt" if key == "original" else "refined_prompt") or ""
             length_parts.append(f"{PROMPT_TYPE_LABELS[key]} {len(str(text).strip())} 字符")
         return [
-            "生图通道：Gemini",
+            f"生图通道：{self._generation_channel_label(self._history_generation_channel(record))}",
             f"画风：{style_name}",
             f"画幅：{aspect_ratio}",
             f"提示词：{'、'.join(length_parts) or '无'}",
@@ -4021,23 +4039,21 @@ class SingleAnalyzerWidget(QWidget):
         params = record.get("generation_params") if isinstance(record.get("generation_params"), dict) else {}
         dialog = GeminiRerunDialog(
             self._gemini_rerun_summary(record, result_json, params, list(available)),
-            list(available), list(defaults), self)
+            list(available), list(defaults), self,
+            channel_label=self._generation_channel_label(self._history_generation_channel(record)))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return []
         return dialog.selected_targets()
 
     def _rerun_gemini_generation(self, record, prompt_types=None):
-        """按队列记录里的参数**新建**一条 Gemini 生图任务重跑（Gemini 没有 GPT 工序断点）。
-
-        - 参数取自记录本身（任务号 / 画风 / 画幅 / 提示词 / 分析产物路径），不重新分析；
-        - 生图通道固定 Gemini，不受当前界面「生图通道」单选框影响；
-        - 原记录与原图保留不动，只多出一条队列任务（`prompt_types` 传了就跳过确认框）。
-        """
+        """按历史的通道和提示词新建一次非 GPT 生图任务。"""
         from modules.image_analysis.history_pickup import (available_prompt_types,
                                                           default_rerun_targets, PROMPT_TYPE_LABELS)
         record = record or {}
         params = record.get("generation_params") if isinstance(record.get("generation_params"), dict) else {}
-        if str(params.get("channel") or "").strip() == "gpt-image":
+        channel = self._history_generation_channel(record)
+        channel_label = self._generation_channel_label(channel)
+        if channel == "gpt-image":
             # gpt-image 记录没有断点可续跑时，同样给一次「重新分析」的机会，而不是只弹一句提示
             self.log_msg("[拾取历史] 这条记录是 gpt-image 通道但没有可用断点 → 转「重新分析」。")
             return self._offer_analysis_rerun(record, channel="gpt-image")
@@ -4046,7 +4062,7 @@ class SingleAnalyzerWidget(QWidget):
         if not available:
             # 分析产物丢了（分析没跑完 / 产物被清）→ 用源图重新分析一次，而不是把用户堵死
             self.log_msg("[拾取历史] 这条记录没有可用的分析提示词 → 转「重新分析」。")
-            return self._offer_analysis_rerun(record, channel="gemini")
+            return self._offer_analysis_rerun(record, channel=channel)
         task_hash = str(record.get("task_hash") or "").strip()
         if self._pipeline_pending_for_hash(task_hash):
             QMessageBox.information(self, "任务进行中", "该任务还有生图/后处理线程在跑，请等它结束后再重跑。")
@@ -4082,7 +4098,7 @@ class SingleAnalyzerWidget(QWidget):
         rerun_record = self._create_history_record(number, source_path, datetime.datetime.now(),
                                                    task_hash, source_path=source_path)
         rerun_record.update(
-            status="running", status_text=self._status_to_text("running"), phase="Gemini 生图",
+            status="running", status_text=self._status_to_text("running"), phase=f"{channel_label} 生图",
             title=str(record.get("title") or "未命名"), style_name=style_name,
             aspect_ratio=aspect_ratio, original_prompt=bundle["original_prompt"],
             refined_prompt=bundle["refined_prompt"], result_json=record.get("result_json"),
@@ -4090,12 +4106,12 @@ class SingleAnalyzerWidget(QWidget):
             source_origin="file" if source_path else "none",
         )
         rerun_record["source_desc"] = (
-            f"重跑 Gemini 生图（来源：线程#{record.get('thread_no', '?')}"
+            f"重跑 {channel_label} 生图（来源：线程#{record.get('thread_no', '?')}"
             + (f" / {os.path.basename(source_path)}" if source_path else " / 无源图，仅用提示词") + "）")
         self._insert_history_record(rerun_record)
 
         self.log_msg("\n" + ("=" * 72))
-        self.log_msg(f"🔁 重跑 Gemini 生图：线程#{record.get('thread_no', '?')} / {task_hash}"
+        self.log_msg(f"🔁 重跑 {channel_label} 生图：线程#{record.get('thread_no', '?')} / {task_hash}"
                      f" → 新队列任务 线程#{number}（画风 {style_name or '默认'}，画幅 "
                      f"{aspect_ratio or '沿用分析产物'}，提示词 "
                      f"{'、'.join(PROMPT_TYPE_LABELS.get(t, t) for t in targets)}）")
@@ -4103,14 +4119,14 @@ class SingleAnalyzerWidget(QWidget):
         for target in targets:
             if self.trigger_image_generation(target, is_auto=False, prompt_bundle=bundle,
                                              analysis_thread_no=record.get("thread_no"),
-                                             channel="gemini"):
+                                             channel=channel):
                 started += 1
         if not started:
             self._update_history_record(
                 rerun_record["task_id"], status="error", phase="",
-                pipeline_error="Gemini 重跑没有启动（生图 API Key 或提示词为空）")
+                pipeline_error=f"{channel_label} 重跑没有启动，请查看生图日志。")
             return False
-        self._update_history_record(rerun_record["task_id"], status="running", phase="Gemini 生图")
+        self._update_history_record(rerun_record["task_id"], status="running", phase=f"{channel_label} 生图")
         return True
 
     def _import_generation_checkpoint(self, path=None):
@@ -4214,7 +4230,7 @@ class SingleAnalyzerWidget(QWidget):
             QMessageBox.warning(self, "无法续跑", str(exc))
             return False
 
-    def _rerun_history_record(self, record, gen_targets=None, header_note=None):
+    def _rerun_history_record(self, record, gen_targets=None, header_note=None, channel=None):
         """按记录里的源图（原图或剪贴板快照）重新提交一次分析（可选：分析成功后自动生图）。"""
         usable_path = self._history_record_usable_path(record)
         if not usable_path:
@@ -4234,6 +4250,7 @@ class SingleAnalyzerWidget(QWidget):
         thread = self._launch_analysis_task(
             _clone_image_source(usable_path),
             gen_targets=gen_targets,
+            channel=channel,
             atmosphere=dict((record.get("analysis_options") or {}).get("generation_atmosphere")
                             or (record.get("result_json") or {}).get("generation_atmosphere") or {}),
             wardrobe=dict(record.get("wardrobe") or (record.get("generation_params") or {}).get("wardrobe")
@@ -4373,7 +4390,7 @@ class SingleAnalyzerWidget(QWidget):
         except ValueError:
             return False
 
-    def _snapshot_analysis_options(self, source, gen_targets=None):
+    def _snapshot_analysis_options(self, source, gen_targets=None, channel=None):
         """提交时固定任务意图；剪贴板快照路径不属于用户的原图目录。"""
         forced = [t for t in (gen_targets or []) if t in ("original", "refined")]
         save_to_source = bool(
@@ -4385,15 +4402,15 @@ class SingleAnalyzerWidget(QWidget):
                              if gen_targets is None else [])
         return {"save_to_source": save_to_source,
                 "gen_targets": [] if save_to_source else targets,
-                "channel": "gpt-image" if self._gpt_image_channel_active() else "gemini"}
+                "channel": channel or self._selected_generation_channel()}
 
-    def _launch_analysis_task(self, image_source_snapshot, gen_targets=None, header_note=None, wardrobe=None, atmosphere=None):
+    def _launch_analysis_task(self, image_source_snapshot, gen_targets=None, header_note=None, wardrobe=None, atmosphere=None, channel=None):
         """统一的分析任务提交入口：单图分析 / 目录批量 / 右键重跑都走这里。
 
         负责预检（prompt 文件、文本 API 配置）→ 建历史记录 → 装配 WorkerThread 并启动。
         返回 thread；预检不通过返回 None。
         """
-        task_options = self._snapshot_analysis_options(image_source_snapshot, gen_targets)
+        task_options = self._snapshot_analysis_options(image_source_snapshot, gen_targets, channel)
         original_only = task_options["save_to_source"]
         enable_refine = not original_only
         enable_outfit_check = not original_only and self.enable_outfit_check_cb.isChecked()
@@ -4494,7 +4511,8 @@ class SingleAnalyzerWidget(QWidget):
             use_fallback=bool(self.use_fallback_cb.isChecked()),
             atmosphere=atmosphere_plan,
             gpt_prompts=not original_only and self._compute_gpt_prompts_for_task(
-                forced_targets=[t for t in (gen_targets or []) if t in ("original", "refined")]),
+                forced_targets=[t for t in (gen_targets or []) if t in ("original", "refined")],
+                channel=task_options["channel"]),
         )
         thread.meta_thread_no = analysis_thread_no
         thread.meta_source_snapshot = image_source_snapshot
@@ -5031,6 +5049,9 @@ class SingleAnalyzerWidget(QWidget):
                 self._send_system_notification("单图分析完成", "任务已完成并生成结果文件。")
 
     def _start_image_gen_runtime(self, timeout_seconds):
+        if self._head_crop_dialog is not None or self._head_crop_queue:
+            self.cancel_gen_btn.setEnabled(True)
+            return
         # A later task must not inherit an older, shorter cancellation deadline.
         remaining = self._remaining_image_gen_budget()
         if remaining is not None:
@@ -5113,6 +5134,10 @@ class SingleAnalyzerWidget(QWidget):
         """
         if thread in self._active_img_threads:
             self._active_img_threads.remove(thread)
+        if isinstance(thread, AnalysisOfficialImageWorker):
+            self._head_crop_queue = [(worker, path) for worker, path in self._head_crop_queue if worker is not thread]
+            if self._head_crop_dialog is not None and self._head_crop_dialog[0] is thread:
+                self._head_crop_dialog[1].reject()
         task_hash = str(getattr(thread, "meta_task_hash", "") or "").strip()
         if not self._active_img_threads:
             self._stop_image_gen_runtime()
@@ -5147,6 +5172,7 @@ class SingleAnalyzerWidget(QWidget):
                     t.requestInterruption()
             except Exception:
                 pass
+        self.dismiss_analysis_head_crops()
         if reason == "timeout":
             self.log_msg("⏰ 已发出生图超时终止请求，等待当前任务退出。")
             self._send_system_notification("生图任务超时", "自动生图已超时并终止。")
@@ -5167,8 +5193,7 @@ class SingleAnalyzerWidget(QWidget):
         for widget, key in ((self.gpt_first_pass_mode, "first_pass_mode"),):
             idx = widget.findData(state.get(key, ANALYSIS_GPT_UI_DEFAULTS[key]))
             widget.setCurrentIndex(max(0, idx))
-        if state.get("channel") == "gpt-image":
-            self.gen_channel_gpt.setChecked(True)
+        self.generation_channels.get(state.get("channel"), self.gen_channel_gemini).setChecked(True)
         self.gpt_pp_repaint.setChecked(bool(state.get("repaint")))
         self.gpt_pp_structure.setChecked(bool(state.get("structure")))
         # 局部重绘已停用：老配置里写着 True 也强制关掉
@@ -5211,7 +5236,7 @@ class SingleAnalyzerWidget(QWidget):
         data = self.gpt_pp_region.currentData()
         regions = [str(r) for r in data] if isinstance(data, (list, tuple)) else [str(data or "hair")]
         return {
-            "channel": "gpt-image" if self._gpt_image_channel_active() else "gemini",
+            "channel": self._selected_generation_channel(),
             "wardrobe_selection": self.wardrobe_selector.selection(),
             "atmosphere_selection": self.atmosphere_selector.selection(),
             "style_selection": self.main_style_combo.currentText() or getattr(self, "_saved_style_selection", ""),
@@ -5241,7 +5266,7 @@ class SingleAnalyzerWidget(QWidget):
 
     def _save_gpt_pipeline_ui(self, *_args):
         """任何选择变化都记下来（下次启动自动恢复）。"""
-        if not self._gpt_image_channel_active():
+        if self._selected_generation_channel() == "gemini":
             self._gemini_audit_enabled = self.gemini_audit_retry.isChecked()
         if not self.persist_ui_state:
             return
@@ -5256,9 +5281,9 @@ class SingleAnalyzerWidget(QWidget):
         combo.setEnabled(not follow.isChecked())
 
     def _connect_gpt_pipeline_signals(self):
+        self.gen_channel_group.idToggled.connect(self._generation_channel_changed)
         for widget, signal in ((self.auto_gen_orig_cb, "toggled"),
                                (self.auto_gen_ref_cb, "toggled"),
-                               (self.gen_channel_gemini, "toggled"),
                                (self.gpt_pp_repaint, "toggled"),
                                (self.gpt_pp_structure, "toggled"),
                                (self.gpt_pp_local, "toggled"),
@@ -5278,11 +5303,22 @@ class SingleAnalyzerWidget(QWidget):
         self.gpt_size_follow_cb.toggled.connect(self._sync_gpt_size_controls)
         self.gemini_audit_retry.toggled.connect(self._on_gen_channel_changed)
 
+    def _selected_generation_channel(self):
+        channels = getattr(self, "generation_channels", {})
+        return next((channel for channel in ANALYSIS_OFFICIAL_CHANNELS
+                     if channel in channels and channels[channel].isChecked()),
+                    "gpt-image" if self._gpt_image_channel_active() else "gemini")
+
+    def _generation_channel_changed(self, _index, checked):
+        if checked:
+            self._on_gen_channel_changed()
+            self._save_gpt_pipeline_ui()
+
     def _gpt_image_channel_active(self) -> bool:
         widget = getattr(self, "gen_channel_gpt", None)
         return bool(widget is not None and widget.isChecked())
 
-    def _compute_gpt_prompts_for_task(self, forced_targets=None) -> bool:
+    def _compute_gpt_prompts_for_task(self, forced_targets=None, *, channel=None) -> bool:
         """本次分析要不要生成 gpt-image 专用短提示词（两档各一次文本模型调用）。
 
         `gpt_image_prompt` / `gpt_image_prompt_short` **只有 gpt-image 通道会读**：
@@ -5294,14 +5330,19 @@ class SingleAnalyzerWidget(QWidget):
         判据与无头链路共用：`utils.analysis_gpt_prompt.should_build_gpt_prompts`。
         """
         from utils.analysis_gpt_prompt import should_build_gpt_prompts
+        channel = channel or self._selected_generation_channel()
+        if channel in ANALYSIS_OFFICIAL_CHANNELS:
+            return False
         return should_build_gpt_prompts(
-            channel="gpt-image" if self._gpt_image_channel_active() else "gemini",
+            channel=channel,
             will_generate=bool(self.auto_gen_orig_cb.isChecked() or self.auto_gen_ref_cb.isChecked()),
             forced_targets=forced_targets,
         )
 
     def _on_gen_channel_changed(self):
         active = self._gpt_image_channel_active()
+        channel = self._selected_generation_channel()
+        gemini_active = channel == "gemini"
         from utils.gpt_workflow_settings import postprocess_enabled
         post_enabled = postprocess_enabled()
         for name in ("gpt_pp_repaint", "gpt_pp_structure", "gpt_pp_tone", "gpt_pp_ink", "gpt_pp_wardrobe"):
@@ -5319,6 +5360,8 @@ class SingleAnalyzerWidget(QWidget):
                 row.setVisible(active and advanced is not None and advanced.isChecked())
         expanded = active and advanced is not None and advanced.isChecked()
         self.controls_scroll.setMinimumHeight(180 if expanded else 100)
+        if getattr(self, "style_ref_mode_combo", None) is not None:
+            self.style_ref_mode_combo.setEnabled(channel not in ANALYSIS_OFFICIAL_CHANNELS)
         if expanded:
             from PyQt6.QtCore import QTimer
             if not hasattr(self, "_advanced_reveal_timer"):
@@ -5330,12 +5373,12 @@ class SingleAnalyzerWidget(QWidget):
         gemini_audit = getattr(self, "gemini_audit_retry", None)
         if gemini_audit is not None:
             gemini_audit.blockSignals(True)
-            gemini_audit.setChecked(False if active else bool(getattr(self, "_gemini_audit_enabled", False)))
+            gemini_audit.setChecked(gemini_active and bool(getattr(self, "_gemini_audit_enabled", False)))
             gemini_audit.blockSignals(False)
-            gemini_audit.setEnabled(not active)
+            gemini_audit.setEnabled(gemini_active)
         attempts = getattr(self, "gemini_audit_attempts", None)
         if attempts is not None:
-            attempts.setEnabled(not active and gemini_audit is not None and gemini_audit.isChecked())
+            attempts.setEnabled(gemini_active and gemini_audit is not None and gemini_audit.isChecked())
 
     def _reveal_gpt_advanced(self):
         if self._gpt_image_channel_active() and self.gpt_advanced_toggle.isChecked():
@@ -5648,30 +5691,131 @@ class SingleAnalyzerWidget(QWidget):
         else:
             self.log_msg("❌ 转化二次元没有返回图片（失败原因见上方日志与 log/<日期>.log）。", prefix=thread_prefix)
 
-    def trigger_image_generation(self, prompt_type, is_auto=False, prompt_bundle=None, analysis_thread_no=None, auto_group_id=None, channel=None):
-        """按提示词类型出图。
+    def _start_official_analysis_image(self, channel, prompt, prompt_type, context, task_hash,
+                                       style_name, styles, is_auto, analysis_thread_no, auto_group_id):
+        from utils.wardrobe import apply_wardrobe
 
-        `channel`：显式指定本次生图通道（`"gemini"` / `"gpt-image"`）。
-        默认 `None` = 跟随界面上的「生图通道」单选。队列右键「拾取历史」对没有 GPT 断点的
-        记录重跑时传 `"gemini"`，保证按**原通道**重跑，而不是跟着当前界面选择走。
-        """
-        self.save_img_cfg()
-        
-        img_base_url, img_key, model_name, api_type = self.get_img_config()
-        gpt_channel = self._gpt_image_channel_active() if channel is None else str(channel) == "gpt-image"
-        if gpt_channel:
-            from modules.others.api_backend import get_api_config
-            img_key = get_api_config(api_type="aigc-2d-gpt").get("api_key", "")
-        if not img_key:
-            if is_auto:
-                self.log_msg("自动生图已跳过：生图 API Key 不能为空，请检查【全局配置】。")
-            else:
-                QMessageBox.warning(self, "缺少配置", "生图 API Key 不能为空，请检查【全局配置】。")
+        source_aspect = context.get("aspect_ratio") or self.current_aspect_ratio
+        aspect = self._resolve_ar_for_second_stage(source_aspect) or source_aspect
+        try:
+            plan = prepare_analysis_generation(channel, analysis_gpt_ui_path(),
+                                               apply_wardrobe(prompt, context.get("wardrobe")),
+                                               styles, style_name, aspect)
+        except (OSError, ValueError) as exc:
+            self.log_msg(f"{ANALYSIS_OFFICIAL_CHANNELS[channel]} 未能开始生图：{exc}")
+            if not is_auto:
+                QMessageBox.warning(self, "生图配置", str(exc))
             return False
-        timeout_seconds = int(self.get_timeout_seconds()) if self.get_timeout_seconds else 120
-        # 界面单选（会写回界面记忆）与本次强制通道分开：强制通道不改界面、也不改记忆
+        thread = AnalysisOfficialImageWorker(plan, *first_image_publish_target(context, task_hash))
+        thread.meta_thread_no = self._next_thread_no("_image_gen_thread_seq")
+        thread.meta_analysis_thread_no = analysis_thread_no
+        thread.meta_is_auto = bool(is_auto)
+        thread.meta_prompt_type = prompt_type
+        thread.meta_auto_group_id = auto_group_id
+        thread.meta_task_hash = task_hash
+        thread.meta_analysis_json_path = context.get("analysis_json_path", getattr(self, "_last_saved_json_path", ""))
+        thread.log_signal.connect(lambda message: self._on_gemini_thread_log(thread, message))
+        thread.head_required.connect(lambda path: self._queue_analysis_head_crop(thread, path))
+        thread.finish_signal.connect(lambda files: self.on_image_generation_finished(thread, files))
+        thread.finished.connect(lambda: self._on_image_thread_stopped(thread))
+        self._active_img_threads.append(thread)
+        self._mark_pipeline_busy()
+        if getattr(self, "anime_convert_btn", None) is not None:
+            self.anime_convert_btn.setEnabled(False)
+        self._start_image_gen_runtime(thread.timeout_seconds)
+        self._note_generation_style(task_hash, style_name)
+        self._note_generation_params(task_hash, channel=channel, prompt_type=prompt_type, style_name=style_name,
+                                     aspect_ratio=aspect, wardrobe=context.get("wardrobe") or {})
+        thread.start()
+        return True
+
+    def _queue_analysis_head_crop(self, thread, path):
+        if thread.isInterruptionRequested():
+            return
+        if getattr(self, "_shutdown_pending", False) or getattr(self.window(), "_shutdown_pending", False):
+            thread.choose_head(None)
+            return
+        self._head_crop_queue.append((thread, path))
+        for task_id in self._history_task_ids_for_hash(thread.meta_task_hash):
+            self._update_history_record(task_id, status="running", phase="等待框选头脸")
+        self.log_msg(f"Seedream 首图已保存，等待框选头脸：{path}")
+        self._img_gen_countdown.stop()
+        self._img_gen_running = False
+        self._img_gen_deadline = None
+        self.gen_countdown_label.setText("生图超时倒计时: 等待框选头脸")
+        self._show_next_analysis_head_crop()
+
+    def _show_next_analysis_head_crop(self):
+        if self._head_crop_dialog is not None:
+            return
+        from utils.style_reference_widget import ReferenceCropDialog
+
+        while self._head_crop_queue:
+            thread, path = self._head_crop_queue.pop(0)
+            if thread.isInterruptionRequested():
+                continue
+            try:
+                dialog = ReferenceCropDialog(path, parent=self)
+            except (OSError, ValueError) as exc:
+                self.log_msg(f"无法打开 Seedream 首图：{exc}")
+                thread.choose_head(None)
+                continue
+            version = "原始" if thread.meta_prompt_type == "original" else "优化"
+            dialog.setWindowTitle(f"框选头脸并用 Gemini 重画 · {version}提示词")
+            self._head_crop_dialog = (thread, dialog, path)
+            dialog.finished.connect(self._finish_analysis_head_crop)
+            dialog.open()
+            return
+        active = [thread for thread in self._active_img_threads if not thread.isInterruptionRequested()]
+        if active and not self._img_gen_running:
+            default = int(self.get_timeout_seconds()) if self.get_timeout_seconds else 120
+            self._start_image_gen_runtime(max(getattr(thread, "timeout_seconds", default) for thread in active))
+
+    def _finish_analysis_head_crop(self, result):
+        thread, dialog, path = self._head_crop_dialog
+        self._head_crop_dialog = None
+        box = None
+        if result == QDialog.DialogCode.Accepted and not thread.isInterruptionRequested():
+            try:
+                box = dialog.specification()["box"]
+                seedream_gemini.inspect_head_box(path, box)
+            except (OSError, ValueError) as exc:
+                self.log_msg(f"头脸选区无效：{exc}")
+                self._head_crop_queue.insert(0, (thread, path))
+                dialog.deleteLater()
+                self._show_next_analysis_head_crop()
+                return
+            for task_id in self._history_task_ids_for_hash(thread.meta_task_hash):
+                self._update_history_record(task_id, status="running", phase="Gemini 重画")
+        dialog.deleteLater()
+        thread.choose_head(box)
+        self._show_next_analysis_head_crop()
+
+    def dismiss_analysis_head_crops(self):
+        queued, self._head_crop_queue = getattr(self, "_head_crop_queue", []), []
+        for thread, _path in queued:
+            thread.choose_head(None)
+        if getattr(self, "_head_crop_dialog", None) is not None:
+            self._head_crop_dialog[1].reject()
+
+    def trigger_image_generation(self, prompt_type, is_auto=False, prompt_bundle=None, analysis_thread_no=None, auto_group_id=None, channel=None):
+        """按分析提示词生图。显式通道用于任务快照或历史重跑。"""
         ui_channel_pinned = channel is None
-        gpt_channel = self._gpt_image_channel_active() if ui_channel_pinned else (str(channel) == "gpt-image")
+        channel = self._selected_generation_channel() if ui_channel_pinned else channel
+        gpt_channel = channel == "gpt-image"
+        if channel not in ANALYSIS_OFFICIAL_CHANNELS:
+            self.save_img_cfg()
+            _, img_key, model_name, api_type = self.get_img_config()
+            if gpt_channel:
+                from modules.others.api_backend import get_api_config
+                img_key = get_api_config(api_type="aigc-2d-gpt").get("api_key", "")
+            if not img_key:
+                if is_auto:
+                    self.log_msg("自动生图已跳过：生图 API Key 不能为空，请检查【全局配置】。")
+                else:
+                    QMessageBox.warning(self, "缺少配置", "生图 API Key 不能为空，请检查【全局配置】。")
+                return False
+            timeout_seconds = int(self.get_timeout_seconds()) if self.get_timeout_seconds else 120
         
         prompt_context = prompt_bundle or {
             "task_hash": self.current_task_hash,
@@ -5711,6 +5855,13 @@ class SingleAnalyzerWidget(QWidget):
         styles_data = self.get_styles() or {}
         from utils.wardrobe import validate_wardrobe_style
         validate_wardrobe_style(styles_data, selected_style_name, prompt_context.get("wardrobe"))
+        if channel in ANALYSIS_OFFICIAL_CHANNELS:
+            if ui_channel_pinned:
+                self._save_gpt_pipeline_ui()
+            return self._start_official_analysis_image(
+                channel, prompt_to_use, prompt_type, prompt_context, task_hash, selected_style_name,
+                styles_data, is_auto, analysis_thread_no, auto_group_id,
+            )
         has_ref = ref_image_valid(style_ref_image(styles_data, selected_style_name))
         active_mode = self.style_ref_mode_combo.effective_mode(has_ref)
         try:
@@ -5973,7 +6124,8 @@ class SingleAnalyzerWidget(QWidget):
                 reason = "生图已取消" if status == "cancelled" else (
                     "工序失败：" + STAGE_LABELS.get(stage, stage) if stage else "生图失败（无产物）")
                 checkpoint_data = getattr(getattr(thread, "checkpoint", None), "data", {})
-                detail = str(checkpoint_data.get("error") or "") if isinstance(checkpoint_data, dict) else ""
+                detail = getattr(thread, "last_error", "") or (
+                    str(checkpoint_data.get("error") or "") if isinstance(checkpoint_data, dict) else "")
                 if detail:
                     reason += "\n" + detail
                 for _tid in self._history_task_ids_for_hash(task_hash_of_thread):

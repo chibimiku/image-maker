@@ -293,12 +293,12 @@ class AnalysisRerunDialog(QDialog):
     分析产物丢了（只有断点、或者分析根本没跑完）时，用户手里还有源图 —— 不该被一句
     「没有可用的分析提示词」堵死。这里给他两条路：只重新分析，或分析完直接生图。
 
-    生图通道由记录本身决定（`channel`）：gpt-image 记录沿用 gpt 通道，其余走 Gemini。
+    生图通道沿用记录里的选择。
     """
 
     def __init__(self, summary_lines, channel="gemini", parent=None):
         super().__init__(parent)
-        self.channel = "gpt-image" if str(channel).strip() == "gpt-image" else "gemini"
+        self.channel = str(channel or "gemini").strip()
         self.mode = "analyze"
         self.gen_targets = []
         self.setWindowTitle("重新分析")
@@ -370,14 +370,14 @@ class AnalysisRerunDialog(QDialog):
 
 
 class GeminiRerunDialog(QDialog):
-    """确认「按相同参数新建一条 Gemini 生图任务」，并挑选要重跑的提示词。"""
+    """确认按历史参数新建一条生图任务，并挑选要重跑的提示词。"""
 
-    def __init__(self, summary_lines, available, defaults=None, parent=None):
+    def __init__(self, summary_lines, available, defaults=None, parent=None, *, channel_label="Gemini"):
         super().__init__(parent)
-        self.setWindowTitle("重跑 Gemini 生图")
+        self.setWindowTitle(f"重跑 {channel_label} 生图")
         self.resize(560, 340)
         layout = QVBoxLayout(self)
-        tip = QLabel("这条队列任务走的是 Gemini 生图通道，没有自动保存的 GPT 工序断点。\n"
+        tip = QLabel(f"这条队列任务使用 {channel_label} 生图。\n"
                      "重跑会按下面的参数新建一条队列任务；原任务与原图保留不动。")
         tip.setWordWrap(True)
         layout.addWidget(tip)

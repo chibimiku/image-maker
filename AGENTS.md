@@ -25,6 +25,7 @@
 
 - 用户在本项目说「混合 SD+Gemini」「混合 SD+Nano Banana 3」或「用 Nano Banana 3 接口画」时，使用这条路径。这里的 SD 指 Seedream。用户明确说只用 Gemini 或要求对照单模型时，直接调用指定的单模型。
 - App 从 `app.py` 进入「生图 → 官方接口生图 → Seedream → Nano Banana 3」。写场景、选画风并按顺序添加原始素材。点「生成 Seedream 首图」，再点「框选头脸并用 Gemini 重画」。框入头顶、刘海、两侧发际线和下巴，避开手、衣服和大块背景。
+- 「图片分析 → 单图内容分析」的生图通道也支持 Seedream 和 Seedream → Nano Banana 3。可用分析产出的原始或优化提示词自动生图，也可分析后手动点生图。选择混合通道时，Seedream 首图完成后会弹出头脸选框，确认后继续 Gemini。
 - CLI 用项目 Python 执行 `tools/seedream_gen.py --hybrid --style "<预设>" --prompt "<本次场景>"`。有素材时按需重复加 `--image`。先用 `--dry-run` 校验。省略 `--head-box` 时只生成首图，从 `seedream_file` 读取并查看它。选定框后，沿用原 `--style`、正文和素材，再加 `--seedream-image "<首图>" --head-box <左> <上> <右> <下>` 继续第 2 步。坐标用首图宽高归一化到 0–1。已经知道框时，可以在首次调用直接传 `--head-box` 连跑两步。
 - Gemini 附件顺序是原始素材、预设已启用的灰度脸眼或头发细节裁片、Seedream 头脸裁片。正文里给素材的编号两阶段保持一致。所选预设的画法、眼睛、头发、肤色和光色条款也会传给 Gemini，跟场景正文一起指导整张重画。提交报告中的 `saved_files` 成图，并按本文件要求内嵌。Seedream 首图和脸裁片留作中间文件，可复用首图重跑第 2 步。默认 Gemini 模型 `gemini-nano-banana-3`、分辨率 `2K`，可用 `--gemini-model` 和 `--gemini-resolution` 覆盖。
 

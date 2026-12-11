@@ -145,7 +145,7 @@ def _verified_files(paths):
     return files
 
 
-def generate_gemini(plan, seedream_image, box, *, log):
+def generate_gemini(plan, seedream_image, box, *, log, cancel_check=None):
     api = official.api
     for path in plan["references"]:
         if not Path(path).is_file():
@@ -164,6 +164,7 @@ def generate_gemini(plan, seedream_image, box, *, log):
         prompt=plan["prompt"], image_paths=[*plan["references"], str(head)], model=plan["model"],
         aspect_ratio=aspect_ratio, resolution=plan["resolution"], save_sub_dir=str(output),
         file_prefix=MODE, face_quality_boost=False, retry_limit=0, config_snapshot=plan["gemini"],
+        cancel_check=cancel_check,
         log_callback=lambda message: log(f"第 2 步 · {message}"),
     )
     if not saved:
