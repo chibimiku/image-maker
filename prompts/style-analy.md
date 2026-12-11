@@ -23,6 +23,20 @@ to {booru_tag_limit} known Danbooru tags, lowercase with underscores, ordered by
 importance. Local tag candidates are fallible suggestions: keep only those supported
 by the image. Omit guesses. Do not claim a censored or obscured face is clear.
 
+Classify the frame's content rating in the age_limit field. This describes the content
+of the picture, not the age of anyone depicted: never infer age from appearance, body
+or clothing. Use exactly one lowercase token:
+- "all": nothing sexual or graphic; everyday content.
+- "r-15": mild suggestion only, such as swimwear or underwear as the main subject, a
+  suggestive pose or framing, or mild non-graphic violence; no visible breasts, buttocks
+  or genitals.
+- "r-18": explicit sexual content, visible nudity of breasts, buttocks or genitals,
+  sexual acts, or strongly sexual presentation.
+- "r-18g": grotesque content such as guro, dismemberment, mutilation, heavy gore, or
+  sexual content combined with graphic violence.
+Judge only from visible evidence and report the highest level that applies. Do not lower
+the rating to make the result more publishable.
+
 Return these fields:
 {
   "english_description": "...",
@@ -30,5 +44,6 @@ Return these fields:
   "booru-tags": ["..."],
   "japanese_title": "...",
   "chinese_title": "...",
-  "pixiv_tags": ["..."]
+  "pixiv_tags": ["..."],
+  "age_limit": "all"
 }

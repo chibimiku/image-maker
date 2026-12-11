@@ -11,6 +11,7 @@ from utils.image_upscale_runtime import JpgAutoUpscaleThread, list_esrgan_models
 from utils.styles import style_prompt, style_ref_image, ref_image_valid, build_ref_gen_params
 from utils.style_ref_widget import StyleRefModeCombo
 from utils.output_isolation import resolve_output_target
+from utils.age_limit import ensure_age_limit
 
 class BatchAnalyzerWidget(QWidget):
     quick_export_requested = pyqtSignal(list)
@@ -707,6 +708,7 @@ class BatchAnalyzerWidget(QWidget):
     
     def save_result(self, result_json, image_path):
         try:
+            ensure_age_limit(result_json)
             result_json["source_image_path"] = os.path.abspath(image_path)
             jp_title = result_json.get("japanese_title", "未命名")
             safe_title = re.sub(r'[\\/*?:"<>|]', "", jp_title).strip() or "未命名"

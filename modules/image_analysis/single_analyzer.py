@@ -38,6 +38,8 @@ from utils.analysis_fallback import (
     load_fallback_config,
 )
 from utils.output_isolation import resolve_output_target
+from utils.age_limit import (AGE_LIMIT_DEFAULT, AGE_LIMIT_FIELD, ensure_age_limit,
+                             normalize_age_limit)
 from modules.image_analysis.dir_batch_selector import DirectoryBatchSelectorDialog
 
 logger = logging.getLogger("whatai_logger")
@@ -370,11 +372,20 @@ def _normalize_analysis_result(result_json, fallback_data=None, booru_tag_limit=
     limit = int(booru_tag_limit) if str(booru_tag_limit).strip().isdigit() else 30
     if limit <= 0:
         limit = 30
+    # age_limit 是每一步都要带的分级字段：归一化成 all/r-15/r-18/r-18g，
+    # 本步模型没给（或给了看不懂的写法）时沿用上一步，最后兜底 all。
+    age_limit = normalize_age_limit(
+        result_json.get(AGE_LIMIT_FIELD)
+        or result_json.get("ageLimit")
+        or fallback_data.get(AGE_LIMIT_FIELD),
+        default="",
+    )
     normalized["english_description"] = str(english_description).strip()
     normalized["japanese_title"] = _sanitize_title_text(japanese_title, fallback_text=chinese_title)
     normalized["chinese_title"] = _sanitize_title_text(chinese_title, fallback_text="")
     normalized["pixiv_tags"] = [str(tag).strip() for tag in pixiv_tags if str(tag).strip()]
     normalized["short_description"] = str(short_description).strip()
+    normalized[AGE_LIMIT_FIELD] = age_limit or AGE_LIMIT_DEFAULT
     booru_tags_normalized = normalize_booru_tags(booru_tags, limit=limit)
     normalized["booru-tags"] = booru_tags_normalized if preserve_observations else filter_facial_degrading_tags(booru_tags_normalized)
     if not preserve_observations:
@@ -818,6 +829,12 @@ def step_1_analyze_image(image_source, client, model_name, log_callback=None, bo
         )
         fallback_data = {"booru-tags": normalize_booru_tags(local_booru_tags or [], limit=booru_tag_limit)}
         normalized = _normalize_analysis_result(parsed, fallback_data=fallback_data, booru_tag_limit=booru_tag_limit, preserve_observations=True)
+        if not normalize_age_limit(parsed.get(AGE_LIMIT_FIELD) or parsed.get("ageLimit"), default=""):
+            _log_step_diag(
+                f"Step 1 未返回可识别的 age_limit（原值: {parsed.get(AGE_LIMIT_FIELD)!r}），"
+                f"按 {AGE_LIMIT_DEFAULT} 兜底写入结果", log_callback)
+        else:
+            _log_step_diag(f"Step 1 age_limit: {normalized.get(AGE_LIMIT_FIELD)}", log_callback)
         if local_booru_tags:
             normalized["booru_tags_local_candidate"] = normalize_booru_tags(local_booru_tags, limit=booru_tag_limit, output_style="space")
         return normalized
@@ -886,6 +903,8 @@ def step_2_refine_description(original_json_data, client, model_name, booru_tag_
             "original_description": original_description,
             "tags_str": tags_str,
             "booru_tag_limit": str(int(booru_tag_limit) if str(booru_tag_limit).strip().isdigit() else 30),
+            "age_limit": str(original_json_data.get(AGE_LIMIT_FIELD) or "").strip()
+                         or "未提供（请按画面自行判断）",
         }
     ).strip()
     seed_text = ", ".join(normalize_booru_tags(booru_seed_tags, limit=booru_tag_limit))
@@ -971,6 +990,7 @@ def step_3_check_outfit_consistency(final_json_data, client, model_name, timeout
         "english_description": refine_prompt,
         "original_english_description": original_prompt,
         "pixiv_tags": pixiv_tags,
+        AGE_LIMIT_FIELD: str(fallback_data.get(AGE_LIMIT_FIELD) or ""),
     }
     user_prompt = render_prompt_file(
         OUTFIT_CHECK_PROMPT_FILE,
@@ -1040,6 +1060,7 @@ def step_4_remove_photo_style(final_json_data, client, model_name, timeout_secon
     chinese_title = str(fallback_data.get("chinese_title") or "").strip()
     pixiv_tags = fallback_data.get("pixiv_tags", [])
     aspect_ratio = str(fallback_data.get("aspect_ratio") or "").strip()
+    age_limit = str(fallback_data.get(AGE_LIMIT_FIELD) or "").strip()
 
     prompt_payload = {
         "english_description": english_description,
@@ -1050,6 +1071,7 @@ def step_4_remove_photo_style(final_json_data, client, model_name, timeout_secon
         "chinese_title": chinese_title,
         "pixiv_tags": pixiv_tags,
         "aspect_ratio": aspect_ratio,
+        AGE_LIMIT_FIELD: age_limit,
     }
     user_prompt = render_prompt_file(
         REMOVE_PHOTO_STYLE_PROMPT_FILE,
@@ -4770,6 +4792,9 @@ class SingleAnalyzerWidget(QWidget):
                 _log_step_diag(f"{thread_prefix} {failure_reason}")
                 self._send_system_notification("单图分析失败", "任务已结束但未获取到有效结果。")
             return
+        # age_limit 是每条分析结果都必须带的字段：Step 1/2 已写入，这里再兜一次，
+        # 防止历史重跑/外部注入的结果漏字段。
+        ensure_age_limit(result_json)
         source_snapshot = getattr(thread, "meta_source_snapshot", None)
         if isinstance(source_snapshot, str):
             result_json["source_image_path"] = os.path.abspath(source_snapshot)

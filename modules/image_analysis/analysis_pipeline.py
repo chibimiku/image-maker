@@ -85,6 +85,8 @@ def save_step1_analysis(result: dict | None, image_path: str,
     """把 Step 1 结果保存为 <原图basename>_analysis.json（与原批量脚本一致），返回路径。"""
     if not result:
         return None
+    from utils.age_limit import ensure_age_limit
+    result = ensure_age_limit(dict(result))
     json_path = os.path.join(
         os.path.dirname(os.path.abspath(image_path)),
         f"{os.path.splitext(os.path.basename(image_path))[0]}_analysis.json",
@@ -312,6 +314,8 @@ def save_result_to_source(result_json: dict, image_path: str,
                           log_callback: LogCallback = None) -> str:
     """把分析结果保存到原图同目录（投稿 Server 兼容格式），返回 JSON 路径。"""
     result_json = dict(result_json)
+    from utils.age_limit import ensure_age_limit
+    ensure_age_limit(result_json)
     result_json["source_image_path"] = os.path.abspath(image_path)
     task_hash = hashlib.md5(
         (os.path.abspath(image_path) + str(datetime.datetime.now().isoformat())).encode("utf-8")
