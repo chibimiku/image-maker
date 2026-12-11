@@ -49,13 +49,64 @@ def test_moss_native_text_request_downloads_without_api_key(monkeypatch, tmp_pat
     assert sent["headers"]["Authorization"] == "Bearer moss-key"
     assert sent["json"] == {
         "model": "moss-image-sft-1.0", "prompt": "Paint a lake", "size": "1248x1664", "n": 1,
-        "response_format": "url", "prompt_enhance": False, "output_watermark": {"enabled": True},
+        "response_format": "url", "prompt_enhance": False, "output_watermark": {"enabled": False},
         "seed": 0, "guidance_scale": 0.0, "num_inference_steps": 30,
     }
     assert downloads == [("https://output.example/moss.png", {"timeout_s": 120})]
     with pytest.raises(ValueError, match="只接收文字"):
         official.generate_official_image(official.MOSS, settings, "Paint a lake", ["reference"], log=lambda _: None)
     assert len(calls) == 1
+
+
+def _moss_centered_layout():
+    return {
+        "summary": {"caption": "Anime illustration of a bookshop."},
+        "items": [{"label": "text", "caption": "Two lines on the sign.", "text": "星夜\n書店",
+                   "bbox": [-400, -200, -300, 200]}],
+        "bbox_coord_space": "abs_centralized",
+        "bbox_format": "yxyx",
+    }
+
+
+@pytest.mark.parametrize("pixel_draft", [False, True])
+def test_moss_layout_sends_compact_json_and_disables_enhancement(monkeypatch, tmp_path, pixel_draft):
+    calls = _intercept_images(monkeypatch, tmp_path, {"url": "https://output.example/moss.png"})
+    monkeypatch.setattr(official.api, "_download_image_with_referer_retry", lambda url, **opts: _png())
+    expected = _moss_centered_layout()
+    layout = deepcopy(expected)
+    if pixel_draft:
+        layout.update(width=768, height=1024, bbox_coord_space="abs", bbox_format="xyxy")
+        layout["items"][0]["bbox"] = [184.25, 112.25, 583.75, 211.75]
+    settings = {**official.DEFAULTS[official.MOSS], "api_key": "moss-key",
+                "size": "768x1024", "prompt_enhance": True}
+    files = official.generate_official_image(
+        official.MOSS, settings, json.dumps(layout, indent=4), [], log=lambda _: None, moss_layout=True)
+
+    assert len(files) == 1
+    url, sent = calls[0]
+    assert url == "https://api.mosi.cn/v1/images/generations"
+    assert sent["json"]["prompt"] == json.dumps(expected, ensure_ascii=False, separators=(",", ":"))
+    assert sent["json"]["prompt_enhance"] is False
+    assert sent["json"]["output_watermark"] == {"enabled": False}
+    assert sent["json"]["size"] == "768x1024"
+
+
+def test_moss_layout_rejects_invalid_inputs_before_request(monkeypatch, tmp_path):
+    calls = _intercept_images(monkeypatch, tmp_path, {})
+    settings = {**official.DEFAULTS[official.MOSS], "api_key": "moss-key"}
+    layout = _moss_centered_layout()
+    oversized = deepcopy(layout)
+    oversized["summary"]["caption"] = "星" * 4000
+    layout["items"][0]["bbox"] = [-400, -513, -300, 200]
+    for source, error in [
+        ("{", "布局 JSON 格式错误"),
+        (json.dumps(layout), "bbox 顺序无效或超出"),
+        (json.dumps(oversized), "上限为 4000 字符"),
+    ]:
+        with pytest.raises(ValueError, match=error):
+            official.generate_official_image(
+                official.MOSS, settings, source, [], log=lambda _: None, moss_layout=True)
+    assert not calls
 
 
 def test_seedream_edit_preserves_three_references_and_wires_only_ark_fields(monkeypatch, tmp_path):
@@ -355,9 +406,10 @@ def test_settings_are_saved_per_provider_and_keep_other_nodes(monkeypatch, tmp_p
     monkeypatch.setenv("MOSS_API_KEY", "environment-moss")
     assert official.load_official_settings(official.MINIMAX, config_path)["area"] == "1K"
     assert official.load_official_settings(official.SEEDREAM, config_path)["watermark"] is False
+    assert official.load_official_settings(official.MOSS, config_path)["watermark"] is False
     for provider, changes in (
         (official.MINIMAX, {"area": "2K"}),
-        (official.MOSS, {"seed": "42", "api_key": "local-moss"}),
+        (official.MOSS, {"seed": "42", "api_key": "local-moss", "watermark": True}),
         (official.SEEDREAM, {"background": "transparent"}),
     ):
         official.save_official_settings(provider, config_path, changes)
@@ -367,6 +419,8 @@ def test_settings_are_saved_per_provider_and_keep_other_nodes(monkeypatch, tmp_p
     assert official.load_official_settings(official.MINIMAX, config_path)["area"] == "2K"
     assert "seed" not in official.load_official_settings(official.SEEDREAM, config_path)
     assert "background" not in official.load_official_settings(official.MOSS, config_path)
+    moss_settings = official.load_official_settings(official.MOSS, config_path)
+    assert official._moss_payload(moss_settings, "Paint a lake")["output_watermark"] == {"enabled": True}
     assert official.load_official_settings(official.MOSS, config_path, resolve_key=True)["api_key"] == "environment-moss"
     assert data[official.CONFIG_NODE][official.MOSS]["api_key"] == "local-moss"
 

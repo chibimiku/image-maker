@@ -21,6 +21,11 @@
 - 画风文本优先用 `seedream_generation.style_prompt`，纯文字预设可用 `text_style_prompt`。组装器会加载 `prompts/seedream/` 的预设条款，并自动带入眼形、眼白、高光、发丝、衣料、光色和可选装饰中该画风已有的内容。正文明确主体、构图、姿势、发瞳色、扎发结构、服装与穿戴状态。文生图时，默认设计只补正文未指定的细节，例如 Tinkle 的齐直刘海和 Sakura Shiori Crystal 的透明礼鞋。带素材时素材与正文决定现有设计和编辑范围。
 - `--size` 可覆盖 App 保存的尺寸。Agent 请求默认发送 JSON 布尔值 `"watermark": false`，用户本次明确要求才加 `--watermark`；App 由「设置 → 官方接口」的水印选项控制。凭据由本机配置或 `ARK_API_KEY` 读取。
 
+## MOSS-Image 的可见水印
+
+- Agent 使用 MOSS-Image 生图时，普通文生图和布局 JSON 均默认发送 `"output_watermark": {"enabled": false}`。只有用户明确要求添加可见水印时，才在当次请求传 `true`。
+- App 的开关在「设置 → 官方接口 → MOSS-Image → 添加可见水印」，默认关闭。需要添加时勾选并保存本厂商配置。该选项控制官方服务生成的可见水印。
+
 ## Agent 绘图时按场景写人物表情
 
 - 正文有可见人物时，先选定画面发生的一个瞬间，再写人物为什么会有这个反应。把反应紧跟动作或接触点写进正文，避免只堆「温柔、开心、害羞」等情绪词。

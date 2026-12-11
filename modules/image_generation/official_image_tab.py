@@ -3,10 +3,11 @@
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, QUrl, pyqtSignal
-from PyQt6.QtGui import QDesktopServices, QPixmap
+from PyQt6.QtGui import QBrush, QColor, QDesktopServices, QPen, QPixmap
 from PyQt6.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-    QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QSplitter,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+    QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+    QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QSplitter,
     QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -36,7 +37,7 @@ FIELDS = {
         "num_inference_steps": ("推理步数 · 留空用默认值", str),
         "guidance_scale": ("引导系数 · 留空用默认值", str),
         "prompt_enhance": ("提示词增强（另计费）", bool),
-        "watermark": ("添加可见水印", bool),
+        "watermark": ("添加可见水印（默认关闭）", bool),
     },
     official.SEEDREAM: {
         "model": ("模型 ID 或方舟接入点 ID", str),
@@ -50,7 +51,7 @@ FIELDS = {
 
 NOTES = {
     official.MINIMAX: "最多 16 张参考图。带图时启用编辑接口与提示词增强。压缩质量用于 JPEG / WebP。",
-    official.MOSS: "纯文生图。每次 1 张 PNG，结果通过 URL 返回。选画风时使用文字画风。",
+    official.MOSS: "支持文本提示词和布局 JSON，每次生成 1 张 PNG。",
     official.SEEDREAM: ("每次 1 张，最多 10 张参考图，透明背景使用 PNG。"
                         "选择画风会自动使用预设提示词和可用的画风参考图。"
                         "素材图用于人物或场景，编辑时请把完整底图放在第一张。"),
@@ -153,13 +154,15 @@ class OfficialImageWorker(QThread):
     result = pyqtSignal(list)
     error = pyqtSignal(str)
 
-    def __init__(self, provider, settings, prompt, images, parent):
+    def __init__(self, provider, settings, prompt, images, parent, *, moss_layout=False):
         super().__init__(parent)
         self.request = (provider, settings, prompt, images)
+        self.moss_layout = moss_layout
 
     def run(self):
         try:
-            self.result.emit(official.generate_official_image(*self.request, log=self.log.emit))
+            self.result.emit(official.generate_official_image(
+                *self.request, log=self.log.emit, moss_layout=self.moss_layout))
         except Exception as exc:
             self.error.emit(str(exc))
 
@@ -178,6 +181,11 @@ class OfficialImageWidget(QWidget):
         for key, label in official.LABELS.items():
             self.provider.addItem(label, key)
         row.addWidget(self.provider)
+        self.moss_mode = QComboBox()
+        self.moss_mode.setAccessibleName("MOSS-Image 输入模式")
+        self.moss_mode.addItem("文本提示词", "text")
+        self.moss_mode.addItem("布局 JSON", "layout")
+        row.addWidget(self.moss_mode)
         settings = QPushButton("配置此接口")
         settings.clicked.connect(lambda: self.settings_requested.emit(self.provider.currentData()))
         row.addWidget(settings)
@@ -197,6 +205,28 @@ class OfficialImageWidget(QWidget):
         self.prompt = QPlainTextEdit()
         self.prompt.setPlaceholderText("描述要生成的画面，或说明要如何修改第一张素材图。")
         inputs.addWidget(self.prompt, 1)
+
+        self.layout_section = QWidget()
+        layout_inputs = QVBoxLayout(self.layout_section)
+        layout_inputs.setContentsMargins(0, 0, 0, 0)
+        layout_actions = QHBoxLayout()
+        import_layout = QPushButton("导入 JSON")
+        import_layout.clicked.connect(self._import_layout)
+        layout_actions.addWidget(import_layout)
+        preview_layout = QPushButton("校验与预览")
+        preview_layout.clicked.connect(self._preview_layout)
+        layout_actions.addWidget(preview_layout)
+        layout_actions.addStretch()
+        layout_inputs.addLayout(layout_actions)
+        layout_hint = QLabel("画布尺寸取自接口设置。在 summary.caption 中描述整体画风。布局模式关闭提示词增强。")
+        layout_hint.setWordWrap(True)
+        layout_inputs.addWidget(layout_hint)
+        self.layout_prompt = QPlainTextEdit()
+        self.layout_prompt.setAccessibleName("MOSS-Image 布局 JSON")
+        self.layout_prompt.setPlaceholderText("粘贴包含 summary、items 和 bbox 的布局 JSON。")
+        layout_inputs.addWidget(self.layout_prompt, 1)
+        inputs.addWidget(self.layout_section, 1)
+
         self.image_section = QWidget()
         attachments = QVBoxLayout(self.image_section)
         attachments.setContentsMargins(0, 0, 0, 0)
@@ -229,6 +259,7 @@ class OfficialImageWidget(QWidget):
         split.setSizes([450, 550])
 
         self.provider.currentIndexChanged.connect(self._provider_changed)
+        self.moss_mode.currentIndexChanged.connect(self._provider_changed)
         self._provider_changed()
 
     def update_styles(self, names):
@@ -241,8 +272,61 @@ class OfficialImageWidget(QWidget):
 
     def _provider_changed(self):
         provider = self.provider.currentData()
+        layout_mode = self._is_layout_mode()
         self.capabilities.setText(NOTES[provider])
         self.image_section.setVisible(bool(official.REFERENCE_LIMITS[provider]))
+        self.moss_mode.setVisible(provider == official.MOSS)
+        self.style.setVisible(not layout_mode)
+        self.prompt.setVisible(not layout_mode)
+        self.layout_section.setVisible(layout_mode)
+
+    def _is_layout_mode(self):
+        return self.provider.currentData() == official.MOSS and self.moss_mode.currentData() == "layout"
+
+    def _import_layout(self):
+        path, _ = QFileDialog.getOpenFileName(self, "导入布局 JSON", "", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            source = Path(path).read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError) as exc:
+            QMessageBox.warning(self, "布局 JSON", f"无法读取布局文件：{exc}")
+            return
+        self.layout_prompt.setPlainText(source)
+
+    def _preview_layout(self):
+        try:
+            config = official.load_official_settings(official.MOSS, self.config_path)
+            width, height = official.moss_dimensions(config["size"])
+            layout, _ = official.prepare_moss_layout(self.layout_prompt.toPlainText(), width, height)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "布局 JSON", str(exc))
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"布局预览 · {width}×{height}")
+        content = QVBoxLayout(dialog)
+        content.addWidget(QLabel("蓝色框为文字，紫色框为人物，绿色框为物件。悬停查看描述。"))
+        scale = min(480 / width, 400 / height)
+        canvas_width, canvas_height = width * scale, height * scale
+        scene = QGraphicsScene(0, 0, canvas_width, canvas_height, dialog)
+        colors = {"text": "#2876c4", "character": "#8f53c7"}
+        for item in layout["items"]:
+            top, left, bottom, right = item["bbox"]
+            color = QColor(colors.get(item["label"], "#238758"))
+            fill = QColor(color)
+            fill.setAlpha(28)
+            box = scene.addRect((left + width / 2) * scale, (top + height / 2) * scale,
+                                (right - left) * scale, (bottom - top) * scale,
+                                QPen(color, 2), QBrush(fill))
+            box.setToolTip("\n".join(filter(None, (item.get("text"), item["caption"]))))
+        view = QGraphicsView(scene)
+        view.setFixedSize(round(canvas_width) + 6, round(canvas_height) + 6)
+        content.addWidget(view)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        content.addWidget(buttons)
+        dialog.exec()
 
     def _add_references(self):
         paths, _ = QFileDialog.getOpenFileNames(
@@ -254,20 +338,25 @@ class OfficialImageWidget(QWidget):
         if self._worker is not None:
             return
         provider = self.provider.currentData()
-        style = self.style.currentData()
+        layout_mode = self._is_layout_mode()
+        style = "" if layout_mode else self.style.currentData()
         try:
             config = official.load_official_settings(provider, self.config_path, resolve_key=True)
-            paths = self.references.paths() if official.REFERENCE_LIMITS[provider] else []
-            prompt, images = official.prepare_official_prompt(
-                provider, self.prompt.toPlainText(), paths, self.get_styles() or {}, style)
+            if layout_mode:
+                prompt, images = self.layout_prompt.toPlainText(), []
+            else:
+                paths = self.references.paths() if official.REFERENCE_LIMITS[provider] else []
+                prompt, images = official.prepare_official_prompt(
+                    provider, self.prompt.toPlainText(), paths, self.get_styles() or {}, style)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "官方接口", str(exc))
             return
         self.generate.setEnabled(False)
         self.provider.setEnabled(False)
-        request_label = f"{style or '不附加画风'} · {len(images)} 张参考图"
+        self.moss_mode.setEnabled(False)
+        request_label = "布局 JSON" if layout_mode else f"{style or '不附加画风'} · {len(images)} 张参考图"
         self.status.setText(f"正在请求 {official.LABELS[provider]} · {request_label}")
-        self._worker = OfficialImageWorker(provider, config, prompt, images, self)
+        self._worker = OfficialImageWorker(provider, config, prompt, images, self, moss_layout=layout_mode)
         self._worker.log.connect(lambda message: self.status.setText(f"{message} · {request_label}"))
         self._worker.error.connect(self._show_error)
         self._worker.result.connect(self._show_results)
@@ -286,6 +375,7 @@ class OfficialImageWidget(QWidget):
     def _finish(self):
         self.generate.setEnabled(True)
         self.provider.setEnabled(True)
+        self.moss_mode.setEnabled(True)
         self._worker.deleteLater()
         self._worker = None
 

@@ -4,6 +4,7 @@ import base64
 from datetime import datetime
 import io
 import json
+from math import ceil, floor
 import os
 from pathlib import Path
 import re
@@ -37,7 +38,7 @@ DEFAULTS = {
                   aigc_watermark=False, output_compression=""),
     MOSS: dict(base_url="https://api.mosi.cn/v1", env_slug="moss", model=MOSS_MODELS[0],
                timeout=900, size="1024x1024", negative_prompt="", seed="", num_inference_steps="",
-               guidance_scale="", prompt_enhance=False, watermark=True),
+               guidance_scale="", prompt_enhance=False, watermark=False),
     SEEDREAM: dict(base_url="https://ark.cn-beijing.volces.com/api/v3", env_slug="ark", model=ARK_MODEL,
                    timeout=600, size="2K", output_format="png", response_format="url",
                    background="auto", watermark=False),
@@ -124,16 +125,86 @@ def _dimensions(size):
     return tuple(map(int, size.split("x")))
 
 
-def _moss_payload(settings, prompt):
-    size = settings["size"].strip().lower()
-    width, height = _dimensions(size)
+def moss_dimensions(size):
+    width, height = _dimensions(size.strip().lower())
     if any(not 256 <= side <= 2048 or side % 16 for side in (width, height)) or width * height > 2_097_152:
         raise ValueError("MOSS 尺寸每边须为 256–2048 内的 16 倍数，总像素最多 2,097,152。")
+    return width, height
+
+
+def prepare_moss_layout(source, width, height):
+    """Validate MOSS layout JSON and convert the official pixel draft if supplied."""
+    if not source.strip():
+        raise ValueError("请粘贴布局 JSON 或导入 .json 文件。")
+    try:
+        layout = json.loads(source)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"布局 JSON 格式错误（第 {exc.lineno} 行，第 {exc.colno} 列）。") from exc
+    if not isinstance(layout, dict):
+        raise ValueError("布局 JSON 顶层须为对象。")
+
+    coordinates = (layout.get("bbox_coord_space"), layout.get("bbox_format"))
+    draft = coordinates == ("abs", "xyxy")
+    if not draft and coordinates != ("abs_centralized", "yxyx"):
+        raise ValueError("布局坐标须使用 abs_centralized / yxyx 或像素草稿的 abs / xyxy。")
+    if draft and (layout.get("width"), layout.get("height")) != (width, height):
+        raise ValueError(f"像素草稿的 width、height 须与当前生图尺寸 {width}x{height} 一致。")
+
+    summary = layout.get("summary")
+    if not isinstance(summary, dict) or not _moss_layout_text(summary.get("caption")):
+        raise ValueError("请在 summary.caption 填写整体画面描述。")
+    items = layout.get("items")
+    if not isinstance(items, list) or not items:
+        raise ValueError("items 至少须包含一个布局元素。")
+
+    half_width, half_height = width // 2, height // 2
+    for index, item in enumerate(items, 1):
+        if not isinstance(item, dict) or not all(_moss_layout_text(item.get(field)) for field in ("label", "caption")):
+            raise ValueError(f"第 {index} 个元素须填写 label 和 caption。")
+        if item["label"] == "text" and not _moss_layout_text(item.get("text")):
+            raise ValueError(f"第 {index} 个元素的 text 须为要渲染的文字。")
+        if "text" in item and not isinstance(item["text"], str):
+            raise ValueError(f"第 {index} 个元素的 text 须为字符串。")
+        bbox = item.get("bbox")
+        if not isinstance(bbox, list) or len(bbox) != 4 or any(type(value) not in (int, float) for value in bbox):
+            raise ValueError(f"第 {index} 个元素的 bbox 须包含 4 个数字。")
+        if draft:
+            left, top, right, bottom = bbox
+            if not (0 <= left < right <= width and 0 <= top < bottom <= height):
+                raise ValueError(f"第 {index} 个元素的 bbox 顺序无效或超出 {width}x{height} 画布。")
+            item["bbox"] = [floor(top) - half_height, floor(left) - half_width,
+                            ceil(bottom) - half_height, ceil(right) - half_width]
+        else:
+            top, left, bottom, right = bbox
+            if not (-half_width <= left < right <= half_width and -half_height <= top < bottom <= half_height):
+                raise ValueError(f"第 {index} 个元素的 bbox 顺序无效或超出 {width}x{height} 画布。")
+    if draft:
+        del layout["width"], layout["height"]
+        layout.update(bbox_coord_space="abs_centralized", bbox_format="yxyx")
+    try:
+        prompt = json.dumps(layout, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        prompt.encode("utf-8")
+    except ValueError as exc:
+        raise ValueError("布局 JSON 包含无效的数字或字符。") from exc
+    if len(prompt) > 4000:
+        raise ValueError(f"MOSS 布局 JSON 压缩后为 {len(prompt)} 字符，上限为 4000 字符。")
+    return layout, prompt
+
+
+def _moss_layout_text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _moss_payload(settings, prompt, *, layout=False):
+    width, height = moss_dimensions(settings["size"])
+    if layout:
+        _, prompt = prepare_moss_layout(prompt, width, height)
     negative = settings["negative_prompt"].strip()
     if len(prompt) > 4000 or len(negative) > 4000:
         raise ValueError("MOSS 正向词（含画风说明）及负向词各最多 4000 字符。")
-    payload = dict(model=settings["model"], prompt=prompt, size=size, n=1, response_format="url",
-                   prompt_enhance=settings["prompt_enhance"], output_watermark={"enabled": settings["watermark"]})
+    payload = dict(model=settings["model"], prompt=prompt, size=f"{width}x{height}", n=1, response_format="url",
+                   prompt_enhance=False if layout else settings["prompt_enhance"],
+                   output_watermark={"enabled": settings["watermark"]})
     if negative:
         payload["negative_prompt"] = negative
     for field, convert, minimum, maximum in (
@@ -189,7 +260,7 @@ def _seedream_payload(settings, prompt, images):
     return payload
 
 
-def generate_official_image(provider, settings, prompt, images, *, log):
+def generate_official_image(provider, settings, prompt, images, *, log, moss_layout=False):
     base = settings["base_url"].strip().rstrip("/")
     if provider == MINIMAX:
         base = base.removesuffix("/v1/images/generations").removesuffix("/v1/images/edits").removesuffix("/v1")
@@ -219,7 +290,8 @@ def generate_official_image(provider, settings, prompt, images, *, log):
             raise ValueError(result.get("raw_text", "")[:500] or "MiniMax 未返回可用图片，详见日志。")
         return result["saved_files"]
 
-    payload = _moss_payload(settings, prompt) if provider == MOSS else _seedream_payload(settings, prompt, images)
+    payload = (_moss_payload(settings, prompt, layout=moss_layout) if provider == MOSS
+               else _seedream_payload(settings, prompt, images))
     return _post_official_image(provider, base + "/images/generations", settings["api_key"], payload, timeout, log)
 
 
