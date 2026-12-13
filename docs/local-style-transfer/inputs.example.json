@@ -1,0 +1,32 @@
+{
+  "styles": [
+    {
+      "id": "artist-a",
+      "reference_dirs": [
+        "D:/replace/artist-a/originals"
+      ],
+      "targets": [
+        {
+          "source": "gpt",
+          "dir": "D:/replace/artist-a/gpt"
+        },
+        {
+          "source": "gemini",
+          "dir": "D:/replace/artist-a/gemini"
+        }
+      ]
+    }
+  ],
+  "seed": 42,
+  "local_long_edges": [
+    384,
+    512
+  ],
+  "global_preview_long_edges": [
+    768,
+    1024
+  ],
+  "native_tile": 512,
+  "overlap": 96,
+  "batch_size": 1
+}
