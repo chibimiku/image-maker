@@ -95,8 +95,18 @@ def init_db():
     if "chichipui_image_path" not in cols:
         # chichi-pui 单张上限 10MB：超限成品的 WebP 变体路径（原图 image_path 永不改动）
         conn.execute("ALTER TABLE publish_queue ADD COLUMN chichipui_image_path TEXT DEFAULT ''")
+    if "group_id" not in cols:
+        # 多图同稿：同一个 group_id 的稿件要作为一次投稿一起发出去
+        conn.execute("ALTER TABLE publish_queue ADD COLUMN group_id TEXT DEFAULT ''")
+    if "group_order" not in cols:
+        # 组内顺序（页码）；缺省 0，同序时按入队 id 排
+        conn.execute("ALTER TABLE publish_queue ADD COLUMN group_order INTEGER DEFAULT 0")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_publish_group ON publish_queue(group_id)")
     conn.commit()
     _repair_missing_metadata_links(conn)
+    backfilled = backfill_group_fields(conn)
+    if backfilled:
+        print(f"[publish] 已从投稿 JSON 回填 {backfilled} 条记录的 group_id/group_order")
     missing = check_pending_files(conn)
     conn.close()
     return missing
@@ -278,6 +288,117 @@ def _repair_missing_metadata_links(conn: sqlite3.Connection) -> int:
     if repaired:
         conn.commit()
     return repaired
+
+
+# ── 分组（多图同稿）──────────────────────────────────────
+# 投稿 JSON 里新增的 `group_id` 表示「这几张图属于同一次投稿」，最典型的是
+# pixiv 多页作品：一次发布要把同组的所有图按 `group_order` 顺序一起交上去。
+GROUP_STATUSES = ("pending", "uploading")
+
+
+def _normalize_group_id(value) -> str:
+    """把 JSON 里的 group_id 收敛成去空白的字符串；空值统一返回空串。"""
+    if value is None or isinstance(value, bool):
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return str(value).strip()
+
+
+def _normalize_group_order(value) -> int:
+    """组内顺序：接受整数、数字字符串；看不懂就当 0（按入队顺序兜底）。"""
+    if value is None or isinstance(value, bool):
+        return 0
+    if isinstance(value, (int, float)):
+        return int(value)
+    text = str(value).strip()
+    if re.fullmatch(r"[+-]?\d+", text):
+        return int(text)
+    return 0
+
+
+def metadata_group_fields(metadata) -> tuple[str, int]:
+    """从投稿 JSON 里取 (group_id, group_order)。
+
+    兼容三种写法：顶层 `group_id` / 顶层 `group_index`、嵌套 `metadata.group_id`。
+    任何一项都取不到时返回 ("", 0)，也就是「单张稿件」。
+    """
+    if not isinstance(metadata, dict):
+        return "", 0
+    group_id = _normalize_group_id(metadata.get("group_id"))
+    if not group_id:
+        nested = metadata.get("metadata")
+        if isinstance(nested, dict):
+            group_id = _normalize_group_id(nested.get("group_id"))
+    order_raw = metadata.get("group_order")
+    if order_raw is None:
+        order_raw = metadata.get("group_index")
+    return group_id, _normalize_group_order(order_raw)
+
+
+def backfill_group_fields(conn: sqlite3.Connection) -> int:
+    """给库里已有、还没写 group_id 的记录从各自的投稿 JSON 回填分组字段。"""
+    rows = conn.execute(
+        "SELECT uuid, metadata FROM publish_queue WHERE group_id IS NULL OR group_id = ''"
+    ).fetchall()
+    repaired = 0
+    for row in rows:
+        raw = row[1]
+        if not raw:
+            continue
+        try:
+            metadata = json.loads(raw)
+        except (TypeError, ValueError):
+            continue
+        group_id, group_order = metadata_group_fields(metadata)
+        if not group_id:
+            continue
+        conn.execute(
+            "UPDATE publish_queue SET group_id = ?, group_order = ? WHERE uuid = ?",
+            [group_id, group_order, row[0]],
+        )
+        repaired += 1
+    if repaired:
+        conn.commit()
+    return repaired
+
+
+def _group_member_rows(conn, group_id: str, status_column: str,
+                       statuses=GROUP_STATUSES) -> list:
+    """同组里还没发完的成员，按 group_order 升序、入队 id 升序（= 页码顺序）。"""
+    placeholders = ",".join("?" for _ in statuses)
+    return conn.execute(
+        f"SELECT * FROM publish_queue WHERE group_id = ? "
+        f"AND {status_column} IN ({placeholders}) "
+        f"ORDER BY group_order ASC, id ASC",
+        [group_id, *statuses],
+    ).fetchall()
+
+
+def _row_keys(row) -> set:
+    return set(row.keys()) if hasattr(row, "keys") else set()
+
+
+def _flag_arg(raw, default: bool) -> bool:
+    """查询参数的布尔解析：不传用默认值，认 1/0/true/false/yes/no/on/off。"""
+    if raw is None:
+        return default
+    text = str(raw).strip().lower()
+    if text in ("", "auto"):
+        return default
+    return text in ("1", "true", "yes", "on", "y")
+
+
+def _claim_mode(raw) -> str:
+    """claim 语义：auto（默认，只有多图组才自动占位）/ always / never。"""
+    if raw is None:
+        return "auto"
+    text = str(raw).strip().lower()
+    if text in ("", "auto"):
+        return "auto"
+    if text in ("1", "true", "yes", "on", "y"):
+        return "always"
+    return "never"
 
 
 def _queued_image_for_json(json_path: str) -> str | None:
@@ -482,6 +603,7 @@ def api_list():
     per_page = request.args.get("per_page", 20, type=int)
     pixiv_status = request.args.get("pixiv_status", None, type=str)
     chichipui_status = request.args.get("chichipui_status", None, type=str)
+    group_id = request.args.get("group_id", None, type=str)
 
     db = get_db()
     conditions = []
@@ -492,6 +614,9 @@ def api_list():
     if chichipui_status:
         conditions.append("chichipui_status = ?")
         params.append(chichipui_status)
+    if group_id is not None and group_id != "":
+        conditions.append("group_id = ?")
+        params.append(group_id)
     where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
 
     row = db.execute(f"SELECT COUNT(*) as cnt FROM publish_queue {where}", params).fetchone()
@@ -515,11 +640,23 @@ def api_list():
 
 @flask_app.route("/api/queue/latest-pending", methods=["GET"])
 def api_latest_pending():
-    """拉取最新一条待上传数据。支持 ?platform=pixiv|chichipui，默认 pixiv"""
+    """拉取最新一条待上传数据。支持 ?platform=pixiv|chichipui，默认 pixiv
+
+    多图同稿：取到的那条如果带 `group_id`，一次把**同组所有还没发完的图**按
+    `group_order` 顺序一起返回（`data.group_items`），并对整组做占位（默认
+    多图组自动置为 uploading），避免下一次轮询又把同组另一张当成新稿件发一遍。
+
+    查询参数：
+      platform    pixiv | chichipui
+      claim       auto（默认，多图组自动占位）| always（单张也占位）| never
+      with_base64 1（默认，组员附带 base64）| 0（只给元数据和路径，图走 /image 拉）
+    """
     platform = request.args.get("platform", "pixiv", type=str)
     if platform not in VALID_PLATFORM:
         return jsonify({"code": 400, "message": "invalid platform, use pixiv or chichipui"}), 400
     col = "pixiv_status" if platform == "pixiv" else "chichipui_status"
+    claim_mode = _claim_mode(request.args.get("claim"))
+    with_base64 = _flag_arg(request.args.get("with_base64"), True)
 
     db = get_db()
     while True:
@@ -531,11 +668,56 @@ def api_latest_pending():
         if not os.path.isfile(row["image_path"]):
             mark_queue_file_error(db, row["uuid"], "图片文件不存在：" + row["image_path"])
             continue
-        item = _row_to_item_for_platform(db, row, platform)
-        if not item["image_base64"]:
-            mark_queue_file_error(db, row["uuid"], "图片文件为空或无法读取：" + row["image_path"])
+
+        group_id = str(row["group_id"] or "").strip() if "group_id" in _row_keys(row) else ""
+        members = _group_member_rows(db, group_id, col) if group_id else [row]
+
+        items = []
+        for member in members:
+            if not os.path.isfile(member["image_path"]):
+                # 同组里有一张缺图：只把这张标错，剩下的照发，避免整组永远堵在队头
+                mark_queue_file_error(db, member["uuid"], "图片文件不存在：" + member["image_path"])
+                continue
+            item = _row_to_item_for_platform(db, member, platform)
+            if not item["image_base64"]:
+                mark_queue_file_error(db, member["uuid"], "图片文件为空或无法读取：" + member["image_path"])
+                continue
+            items.append(item)
+        if not items:
             continue
-        return jsonify({"code": 0, "message": "ok", "data": item})
+
+        claimed = claim_mode == "always" or (claim_mode == "auto" and len(items) > 1)
+        if claimed:
+            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            db.executemany(
+                f"UPDATE publish_queue SET {col} = 'uploading', updated_at = ? WHERE uuid = ? AND {col} = 'pending'",
+                [[now, item["uuid"]] for item in items],
+            )
+            db.commit()
+            for item in items:
+                item[col] = "uploading"
+
+        leader = dict(items[0])
+        group_items = []
+        for item in items:
+            entry = dict(item)
+            # with_base64=0 时组员一条 base64 都不带（组长的图仍在 data.image_base64，向后兼容）
+            if not with_base64:
+                entry.pop("image_base64", None)
+            group_items.append(entry)
+        if group_id:
+            leader["group_size"] = len(items)
+            leader["group_items"] = group_items
+
+        return jsonify({
+            "code": 0,
+            "message": "ok",
+            "data": leader,
+            "platform": platform,
+            "group_id": group_id,
+            "group_size": len(items),
+            "group_claimed": claimed,
+        })
 
 
 @flask_app.route("/api/queue/<item_uuid>", methods=["GET"])
@@ -546,6 +728,88 @@ def api_get_by_uuid(item_uuid):
     if not row:
         return jsonify({"code": 404, "message": "uuid not found"}), 404
     return jsonify(_row_to_item(row))
+
+
+@flask_app.route("/api/queue/group/<group_id>", methods=["GET"])
+def api_get_group(group_id):
+    """看一个分组里都有哪些稿件（默认只列还没发完的，`?all=1` 列全部）。
+
+    每条不带 base64；要图就按 uuid 走 `/api/queue/<uuid>/image`。
+    """
+    include_all = _flag_arg(request.args.get("all"), False)
+    platform = request.args.get("platform", "pixiv", type=str)
+    if platform not in VALID_PLATFORM:
+        return jsonify({"code": 400, "message": "invalid platform, use pixiv or chichipui"}), 400
+    col = "pixiv_status" if platform == "pixiv" else "chichipui_status"
+    db = get_db()
+    if include_all:
+        rows = db.execute(
+            "SELECT * FROM publish_queue WHERE group_id = ? ORDER BY group_order ASC, id ASC",
+            [group_id],
+        ).fetchall()
+    else:
+        rows = _group_member_rows(db, group_id, col)
+    items = []
+    for row in rows:
+        item = _row_to_item_for_platform(db, row, platform)
+        item.pop("image_base64", None)
+        items.append(item)
+    if not items:
+        return jsonify({"code": 404, "message": "group not found or nothing left to publish",
+                        "group_id": group_id, "items": []}), 404
+    return jsonify({"code": 0, "message": "ok", "group_id": group_id,
+                    "platform": platform, "group_size": len(items), "items": items})
+
+
+@flask_app.route("/api/queue/group/<group_id>/status", methods=["PUT"])
+def api_update_group_status(group_id):
+    """一次把同一个 group_id 的所有稿件状态改掉（多图同稿发完之后用这个收尾）。
+
+    Body: {"platform": "pixiv"|"chichipui", "status": "uploading"|"uploaded"|"pending"|"error",
+           "uuids": ["..."]}   # uuids 可选，只改其中几张
+    """
+    data = request.get_json(silent=True) or {}
+    if "status" not in data:
+        return jsonify({"code": 400, "message": "missing status"}), 400
+    platform = data.get("platform", "pixiv")
+    if platform not in VALID_PLATFORM:
+        return jsonify({"code": 400, "message": "invalid platform, use pixiv or chichipui"}), 400
+    new_status = data["status"]
+    if new_status not in VALID_STATUS:
+        return jsonify({"code": 400, "message": "invalid status"}), 400
+
+    col = "pixiv_status" if platform == "pixiv" else "chichipui_status"
+    db = get_db()
+    rows = db.execute(
+        "SELECT * FROM publish_queue WHERE group_id = ? ORDER BY group_order ASC, id ASC",
+        [group_id],
+    ).fetchall()
+    if not rows:
+        return jsonify({"code": 404, "message": "group not found"}), 404
+    wanted = data.get("uuids")
+    wanted_set = {str(u) for u in wanted} if isinstance(wanted, list) else None
+    rows = [r for r in rows if wanted_set is None or r["uuid"] in wanted_set]
+
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    updated = []
+    skipped = []
+    for row in rows:
+        if new_status in ("pending", "uploading") and not os.path.isfile(row["image_path"]):
+            mark_queue_file_error(db, row["uuid"], "图片文件不存在：" + row["image_path"])
+            skipped.append({"uuid": row["uuid"], "reason": "image file missing"})
+            continue
+        db.execute(f"UPDATE publish_queue SET {col} = ?, updated_at = ? WHERE uuid = ?",
+                   [new_status, now, row["uuid"]])
+        updated.append(row["uuid"])
+    db.execute(
+        "UPDATE publish_queue SET error_message = '' WHERE group_id = ? "
+        "AND pixiv_status <> 'error' AND chichipui_status <> 'error'",
+        [group_id],
+    )
+    db.commit()
+    return jsonify({"code": 0, "message": "ok", "group_id": group_id, "platform": platform,
+                    "status": new_status, "updated": len(updated), "uuids": updated,
+                    "skipped": skipped})
 
 
 def _guess_mime(path: str) -> str:
@@ -685,11 +949,13 @@ def add_to_queue(image_path: str, json_path_override: str | None = None) -> dict
 
         item_uuid = str(uuid.uuid4())
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        group_id, group_order = metadata_group_fields(metadata)
         conn.execute(
             """INSERT INTO publish_queue (uuid, image_path, image_md5, json_path, metadata,
-               pixiv_status, chichipui_status, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, 'pending', 'pending', ?, ?)""",
-            [item_uuid, image_path, image_md5, json_path, metadata_str, now, now],
+               pixiv_status, chichipui_status, group_id, group_order, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?)""",
+            [item_uuid, image_path, image_md5, json_path, metadata_str,
+             group_id, group_order, now, now],
         )
         conn.commit()
         # chichi-pui 单张 10MB：入队时就把 WebP 变体算好（原图保留、绝不覆盖），
@@ -705,7 +971,11 @@ def add_to_queue(image_path: str, json_path_override: str | None = None) -> dict
                     conn.commit()
         except Exception as exc:  # noqa: BLE001
             print(f"[publish] 入队时生成 WebP 变体失败（上传时会重试）: {exc}")
-        return {"ok": True, "message": f"已加入队列: {item_uuid[:8]}...", "uuid": item_uuid}
+        message = f"已加入队列: {item_uuid[:8]}..."
+        if group_id:
+            message += f"（分组 {group_id} · 顺序 {group_order}）"
+        return {"ok": True, "message": message, "uuid": item_uuid,
+                "group_id": group_id, "group_order": group_order}
     except Exception as e:
         return {"ok": False, "message": str(e), "uuid": None}
     finally:
@@ -837,8 +1107,9 @@ class PublishServerWindow(QMainWindow):
 
         # 表格
         self.table = QTableWidget()
-        self.table.setColumnCount(7)
-        self.table.setHorizontalHeaderLabels(["Pixiv", "Chichi-pui", "UUID", "图片路径", "MD5", "JSON路径", "创建时间"])
+        self.table.setColumnCount(8)
+        self.table.setHorizontalHeaderLabels(
+            ["Pixiv", "Chichi-pui", "UUID", "图片路径", "MD5", "JSON路径", "创建时间", "分组"])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setAlternatingRowColors(True)
@@ -866,6 +1137,7 @@ class PublishServerWindow(QMainWindow):
         header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(6, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(7, QHeaderView.ResizeMode.ResizeToContents)
         splitter.addWidget(self.table)
 
         # 日志
@@ -1086,6 +1358,13 @@ class PublishServerWindow(QMainWindow):
             time_item = QTableWidgetItem(r["created_at"])
             time_item.setFlags(time_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self.table.setItem(i, 6, time_item)
+            # 分组（多图同稿）：显示 group_id，悬浮看组内顺序与同组张数
+            group_value = str(r["group_id"] or "") if "group_id" in keys else ""
+            order_value = r["group_order"] if "group_order" in keys else 0
+            group_item = QTableWidgetItem(group_value)
+            if group_value:
+                group_item.setToolTip(f"分组 {group_value} · 组内顺序 {order_value}")
+            self.table.setItem(i, 7, group_item)
 
         self.table.cellChanged.connect(self._on_cell_changed)
 
@@ -1226,6 +1505,19 @@ class PublishServerWindow(QMainWindow):
             conn.commit()
             conn.close()
             self._log(f"[{item_uuid[:8]}] JSON路径已更新")
+        elif col == 7:  # 分组
+            conn = sqlite3.connect(DB_PATH)
+            try:
+                conn.execute("UPDATE publish_queue SET group_id = ?, updated_at = datetime('now','localtime') WHERE uuid = ?",
+                             [new_value, item_uuid])
+                conn.commit()
+                members = conn.execute(
+                    "SELECT COUNT(*) FROM publish_queue WHERE group_id = ? AND group_id <> ''",
+                    [new_value]).fetchone()[0]
+            finally:
+                conn.close()
+            self._log(f"[{item_uuid[:8]}] 分组 → {new_value or '(无)'}"
+                      + (f"（同组共 {members} 条）" if new_value else ""))
 
     # ── 服务器启停 ──
     def _toggle_server(self):

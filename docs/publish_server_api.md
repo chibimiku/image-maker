@@ -58,6 +58,8 @@ GET /api/queue
 | `pixiv_status` | Pixiv 投稿状态：`pending` / `uploading` / `uploaded` / `error` |
 | `chichipui_status` | Chichi-pui 投稿状态：`pending` / `uploading` / `uploaded` / `error` |
 | `error_message` | 发布错误原因；缺图时包含缺失文件路径 |
+| `group_id` | 分组标识（多图同稿）；空串表示单张稿件 |
+| `group_order` | 组内页码，升序发布 |
 | `image_base64` | 图片的 base64 编码 |
 | `metadata` | 匹配到的 JSON 元数据对象；未匹配到时为 `null` |
 | `json_path` | 匹配到的 JSON 文件路径；未匹配到时为 `null` |
@@ -75,12 +77,16 @@ GET /api/queue/latest-pending?platform={pixiv|chichipui}
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
 |------|------|------|--------|------|
 | `platform` | string | 否 | `pixiv` | 指定平台：`pixiv` 或 `chichipui` |
+| `claim` | string | 否 | `auto` | `auto`：只有多图组才把整组置为 `uploading`；`always`：单张也占位；`never`：只返回状态 |
+| `with_base64` | string | 否 | `1` | `1`：组员都带 `image_base64`；`0`：`group_items` 不带 base64，图按 uuid 走 `/image` 拉 |
 
 返回该平台 `status = 'pending'` 的最新一条记录。
 
-服务启动时检查所有未完成记录的图片文件。缺图记录的 `pending` / `uploading` 平台标为 `error`，已上传平台状态保持。取待上传任务时也会检查文件；缺图、空文件或无法读取的记录自动标错并跳过，同一次请求继续寻找下一条有效图片。
+**多图同稿**：取到的这条如果带 `group_id`（见文末「分组」），一次把同组**所有还没发完的图**按 `group_order` 一起返回，放在 `data.group_items` 里；响应额外带 `group_id` / `group_size` / `group_claimed`。默认整组占位（状态改 `uploading`），下一次轮询不会把同组另一张当新稿件再发一遍。没有 `group_id` 的稿件响应与旧版完全一致（没有 `group_items`/`group_size` 字段，也不会自动占位）。
 
-### 有数据时
+服务启动时检查所有未完成记录的图片文件。缺图记录的 `pending` / `uploading` 平台标为 `error`，已上传平台状态保持。取待上传任务时也会检查文件；缺图、空文件或无法读取的记录自动标错并跳过，同一次请求继续寻找下一条有效图片。组员里只有缺图那一张被标错，同组其余图照发。
+
+### 有数据时（单张稿件，无分组）
 
 ```json
 {
@@ -94,13 +100,47 @@ GET /api/queue/latest-pending?platform={pixiv|chichipui}
     "json_path": "...",
     "image_base64": "/9j/4AAQ...",
     "metadata": { "prompt": "..." },
+    "group_id": "",
+    "group_order": 0,
     "pixiv_status": "pending",
     "chichipui_status": "pending",
     "created_at": "2026-07-08 12:00:00",
     "updated_at": "2026-07-08 12:00:00"
+  },
+  "platform": "pixiv",
+  "group_id": "",
+  "group_size": 1,
+  "group_claimed": false
+}
+```
+
+### 有数据时（多图同稿，`group_id` 非空）
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "platform": "pixiv",
+  "group_id": "lolita-duo-20261214",
+  "group_size": 3,
+  "group_claimed": true,
+  "data": {
+    "uuid": "0000-...",
+    "image_base64": "/9j/4AAQ...",
+    "group_id": "lolita-duo-20261214",
+    "group_order": 0,
+    "group_size": 3,
+    "pixiv_status": "uploading",
+    "group_items": [
+      { "uuid": "0000-...", "group_order": 0, "image_base64": "/9j/4AAQ...", "...": "同 data 的其余字段" },
+      { "uuid": "1111-...", "group_order": 1, "image_base64": "/9j/4AAQ...", "...": "..." },
+      { "uuid": "2222-...", "group_order": 2, "image_base64": "/9j/4AAQ...", "...": "..." }
+    ]
   }
 }
 ```
+
+`group_items` 的顺序就是发布顺序（`group_order` 升序，同序按入队 id），`data` 等于 `group_items[0]`（第一页，通常就是封面）。默认 `with_base64=1` 时每一页都自带 base64，其中 `group_items[0].image_base64` 与 `data.image_base64` 是同一张图（重复一次）；想省传输就传 `with_base64=0`，`group_items` 里一条 base64 都不带，按 uuid 走 `/api/queue/{uuid}/image` 拉二进制。
 
 ### 无待上传数据时（HTTP 200）
 
@@ -182,6 +222,78 @@ PUT /api/queue/{uuid}/status
 
 ---
 
+## 5.1 查询一个分组
+
+```
+GET /api/queue/group/{group_id}
+```
+
+| 参数 | 类型 | 必填 | 默认值 | 说明 |
+|------|------|------|--------|------|
+| `platform` | string | 否 | `pixiv` | 决定「还没发完」按哪个平台的状态判断 |
+| `all` | string | 否 | `0` | `1` 时连已上传的组员一起列 |
+
+返回 `{"code":0,"group_id":"...","platform":"pixiv","group_size":2,"items":[...]}`，每条不带 `image_base64`（要图走 `/api/queue/{uuid}/image`）。组不存在或该平台已经没有待发的组员时返回 HTTP 404。
+
+---
+
+## 5.2 整组改状态
+
+```
+PUT /api/queue/group/{group_id}/status
+```
+
+### Request Body (JSON)
+
+```json
+{
+  "platform": "pixiv",
+  "status": "uploaded",
+  "uuids": ["0000-...", "1111-..."]
+}
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `platform` | string | 是 | `pixiv` 或 `chichipui` |
+| `status` | string | 是 | `pending` / `uploading` / `uploaded` / `error` |
+| `uuids` | array | 否 | 只改其中几张；不传就是整组 |
+
+组内缺图的记录不会被设成 `pending`/`uploading`，而是标为 `error` 并出现在 `skipped` 里，其余照改。
+
+### 成功响应
+
+```json
+{ "code": 0, "message": "ok", "group_id": "series-1", "platform": "pixiv",
+  "status": "uploaded", "updated": 2, "uuids": ["0000-...", "1111-..."], "skipped": [] }
+```
+
+组不存在返回 HTTP 404；平台或状态非法返回 HTTP 400。
+
+---
+
+## 5.3 分组（多图同稿）说明
+
+投稿 JSON 加一个 `group_id` 字段，同一个 `group_id` 的稿件就是**一次投稿的多张图**（pixiv 多页作品、chichipui 多图 Post 等）。
+
+| JSON 字段 | 类型 | 说明 |
+|-----------|------|------|
+| `group_id` | string | 分组标识，任意字符串（会去掉首尾空白）。空/不写 = 单张稿件。也认嵌套的 `metadata.group_id`；建议只用字母、数字和 `-_`，因为它会出现在 URL 路径里 |
+| `group_order` | int | 组内顺序（页码），升序发布；不写默认 0，同序按入队 id |
+| `group_index` | int | 旧写法别名，`group_order` 缺省时才用 |
+
+入队时从 JSON 读入并写进队列表的 `group_id` / `group_order` 列（GUI 多出「分组」列，可直接改）。服务启动时会把库里老记录的分组字段从各自的 `metadata` 回填。
+
+发布契约：
+
+1. 插件轮询 `/api/queue/latest-pending`，拿到 `data.group_id` 非空就按 `data.group_items` 一次性把所有页交上去；
+2. 默认整组已被占位成 `uploading`，不会重复拉取；
+3. 传完之后用 `PUT /api/queue/group/{group_id}/status` 一次性收尾（或逐条 `PUT /api/queue/{uuid}/status`）；
+4. 单张稿件（无 `group_id`）的返回结构、占位行为都保持原样，老插件不受影响；
+5. 万一整组卡在 `uploading`（插件中途崩了），在 GUI 里把这几条改回「待上传」，或用 `PUT /api/queue/group/{group_id}/status` 传 `pending` 复位。
+
+---
+
 ## 油猴脚本使用示例（Blob 方式）
 
 ```javascript
@@ -207,6 +319,33 @@ document.querySelector("input[type=file]").files = dt.files;
 
 // 4. 上传成功后修改 Pixiv 状态
 await fetch(`${BASE}/api/queue/${data.uuid}/status`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ platform: "pixiv", status: "uploaded" })
+});
+```
+
+### 多图同稿（一次发一整组）
+
+```javascript
+const BASE = "http://127.0.0.1:18765";
+const resp = await fetch(`${BASE}/api/queue/latest-pending?platform=pixiv&with_base64=0`);
+const item = await resp.json();
+if (item.code !== 0) return;
+
+const data = item.data;
+const pages = data.group_items || [data];   // 单张稿件没有 group_items，就只发这一张
+
+// 页序＝group_items 顺序；每张都按 uuid 取二进制，不用关心组长那一份 base64 在哪
+const files = [];
+for (const page of pages) {
+    const blob = await fetch(`${BASE}/api/queue/${page.uuid}/image?platform=pixiv`).then(r => r.blob());
+    files.push(new File([blob], page.image_path.split(/[/\\]/).pop(), { type: blob.type }));
+}
+// ……把 files 一次性塞进多选上传控件，提交成一份多页作品……
+
+// 收尾：整组一起改状态（也可以逐条 PUT /api/queue/{uuid}/status）
+await fetch(`${BASE}/api/queue/group/${encodeURIComponent(data.group_id)}/status`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ platform: "pixiv", status: "uploaded" })
