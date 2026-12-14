@@ -48,6 +48,15 @@ def _catalog():
     return json.loads(_PROFILES.read_text(encoding="utf8"))
 
 
+def reference_candidates(name, entry):
+    """Named, inactive alternatives. Selecting one must never change the shared preset."""
+    bundled = _catalog()["styles"].get(name, {})
+    local = entry.get("reference_candidates", {}) if isinstance(entry, dict) else {}
+    if not isinstance(local, dict):
+        raise ValueError(f"{name} 的候选选区必须是对象")
+    return {**bundled.get("reference_candidates", {}), **local}
+
+
 def supports_eye_hair(name, entry):
     if not isinstance(entry, dict) or not entry.get("reference_details_enabled"):
         return False
@@ -64,7 +73,8 @@ def plan_style(styles, name, channel, requested="auto", task="text"):
     entry = dict(raw) if isinstance(raw, dict) else {}
     catalog = _catalog()
     bundled = catalog["styles"].get(name, {})
-    profile = dict(bundled.get("generation_profiles", {}).get(channel, {}))
+    profile = dict(catalog.get("defaults", {}).get(channel, {}))
+    profile.update(bundled.get("generation_profiles", {}).get(channel, {}))
     local = entry.get("generation_profiles") or {}
     if not isinstance(local, dict) or not isinstance(local.get(channel, {}), dict):
         raise ValueError(f"{name} 的模型画风策略应为对象")
@@ -82,6 +92,25 @@ def plan_style(styles, name, channel, requested="auto", task="text"):
         channel not in ("seedream", "hybrid") or seed.get("style_images_enabled") is not False)
     if not enabled:
         sample = "preset"
+    candidate = profile.get("candidate") if auto and enabled else None
+    if candidate:
+        if not isinstance(candidate, str) or sample not in ("preset", "gray"):
+            raise ValueError(f"{name} 候选选区仅用于预设或灰度局部取样")
+        spec = reference_candidates(name, entry).get(candidate)
+        if not isinstance(spec, dict) or not entry.get("reference_details_enabled"):
+            raise ValueError(f"{name} 候选选区不可用：{candidate}")
+
+        def replace_detail(items):
+            if not isinstance(items, (list, type(None))) or any(not isinstance(x, dict) for x in items or []):
+                raise ValueError(f"{name} 的局部选区配置无效")
+            crops = [x for x in items or [] if x.get("role") != spec.get("role")]
+            if len(crops) >= 2:
+                raise ValueError(f"{name} 加入候选后超过两个局部选区")
+            return crops + [spec]
+
+        entry["reference_detail_crops"] = replace_detail(entry.get("reference_detail_crops"))
+        if channel in ("seedream", "hybrid") and "reference_detail_crops" in seed:
+            entry["seedream_generation"] = dict(seed, reference_detail_crops=replace_detail(seed["reference_detail_crops"]))
     if sample in _SPLIT:
         spec = entry.get("eye_hair", bundled.get("eye_hair"))
         if not isinstance(spec, dict) or not entry.get("reference_details_enabled"):
@@ -95,15 +124,20 @@ def plan_style(styles, name, channel, requested="auto", task="text"):
     plan = dict(style_name=name or "", channel=channel, task=task, requested=requested,
                 sample=sample, identity_source={"text": "brief", "material": "assigned_content",
                                                 "edit": "base_image"}[task],
-                brief_override=use_brief, version=catalog["version"],
+                brief_override=use_brief, candidate=candidate,
+                brief_priority=bool(raw and auto and task == "text" and profile.get("brief_priority")),
+                version=catalog["version"],
                 preset_sha256=_digest(raw), strategy_sha256=_digest([profile, entry, sample, task]))
     return resolved, plan
 
 
 def content_rule(plan):
-    """Only apply explicit ownership where the user supplied content attachments."""
-    if not plan["style_name"] or plan["requested"] != "auto":
+    """Scope style defaults without rewriting user content."""
+    if plan["style_name"] in ("", "默认(无附加)") or plan["requested"] != "auto":
         return ""
+    if plan.get("brief_priority") and plan["task"] == "text":
+        return ("The brief decides composition, pose, expression, hairstyle, hair and eye colours and clothing. "
+                "Use style examples for drawing technique. Add optional motifs only where compatible.")
     return {
         "material": ("Use the supplied content images only for the subjects, poses or details assigned "
                      "in the brief. Follow explicit changes in the brief. Style images supply technique only."),

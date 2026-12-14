@@ -189,7 +189,7 @@ def build_seedream_style_request(styles, style_name, content, content_images, *,
     """Borrow drawing treatment while maintaining the subject's design."""
     images = list(content_images)
     from utils.style_generation import plan_style
-    styles, plan = plan_style(styles, style_name, "seedream", style_sample, "material" if images else "text")
+    styles, plan = plan_style(styles, style_name, "seedream", style_sample, "edit" if images else "text")
     style_sample = plan["sample"]
     entry, normalized, profile, features = _style_settings(styles, style_name)
     style_text = _style_text(styles, style_name, normalized, profile, features)

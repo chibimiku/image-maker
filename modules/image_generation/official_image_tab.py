@@ -244,6 +244,9 @@ class OfficialImageWidget(QWidget):
         self.references = RefImageGrid(max_images=16, compact_when_empty=True)
         attachments.addWidget(self.references)
         inputs.addWidget(self.image_section)
+        self.preview_request = QPushButton("预览请求")
+        self.preview_request.clicked.connect(self._preview_request)
+        inputs.addWidget(self.preview_request)
         self.generate = QPushButton("开始生成")
         self.generate.clicked.connect(self._start)
         inputs.addWidget(self.generate)
@@ -296,6 +299,7 @@ class OfficialImageWidget(QWidget):
         self.moss_mode.setVisible(provider == official.MOSS)
         self.style.setVisible(not layout_mode)
         self.style_sample.setVisible(provider in (official.SEEDREAM, hybrid.MODE))
+        self.preview_request.setVisible(provider in (official.SEEDREAM, hybrid.MODE))
         self.prompt.setVisible(not layout_mode)
         self.layout_section.setVisible(layout_mode)
         self.finish_hybrid.setVisible(provider == hybrid.MODE and self._pending_hybrid is not None)
@@ -358,6 +362,26 @@ class OfficialImageWidget(QWidget):
             self, "选择素材图", "", "图片 (*.png *.jpg *.jpeg *.webp *.bmp *.tiff *.gif)")
         if paths:
             self.references.add_paths(paths)
+
+    def _preview_request(self):
+        from utils.style_preview import official_stages, show_preview
+        from utils.style_generation import seedream_record
+        paths, styles = self.references.paths(), self.get_styles() or {}
+        style, sample = self.style.currentData(), self.style_sample.currentData()
+        scene = self.prompt.toPlainText()
+        try:
+            if self.provider.currentData() == hybrid.MODE:
+                plan = hybrid.prepare(self.config_path, scene, paths, styles, style,
+                                      style_sample=sample, dry_run=True)
+            else:
+                config = official.load_official_settings(official.SEEDREAM, self.config_path, resolve_key=False)
+                prompt, images = official.prepare_official_prompt(
+                    official.SEEDREAM, scene, paths, styles, style, style_sample=sample)
+                record = seedream_record(styles, style, sample, images, len(paths), prompt, config)
+                plan = {"seedream": dict(prompt=prompt, images=images, settings=config, style_record=record)}
+            show_preview(self, *official_stages(plan))
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "预览请求", str(exc))
 
     def _start(self):
         if self._worker is not None:

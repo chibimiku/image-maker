@@ -459,7 +459,8 @@ def build_ref_gen_params(styles, style_name, mode, api_type="", *, style_sample=
     # 在这里就拼进 `post`：它必须落在**参考图之后**（图前会去和图争权威），而这个函数的
     # `post` 正是"所有参考图之后的执行要求"那一段。放在这里而不是新加返回值，是因为
     # `build_ref_gen_params` 有 20 多处调用方按 3 个值解包，加返回值会全线炸。
-    if content_paths and content_rule(plan):
+    # The single-image priority postamble already assigns all identity to the brief.
+    if (content_paths or (ref_paths and post != REF_PRIORITY_POSTAMBLE)) and content_rule(plan):
         post = "\n\n".join(filter(None, (post, content_rule(plan))))
     surface = surface_block_from_clauses(entry.get("gemini_surface_clauses"))
     if surface:

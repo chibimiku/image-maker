@@ -791,6 +791,9 @@ class AppWindow(QWidget):
         self.del_style_btn.clicked.connect(self.delete_current_style)
         style_top_layout.addWidget(self.add_style_btn)
         style_top_layout.addWidget(self.del_style_btn)
+        self.style_health_btn = QPushButton("离线健康检查")
+        self.style_health_btn.clicked.connect(self._show_style_health)
+        style_top_layout.addWidget(self.style_health_btn)
         style_layout.addLayout(style_top_layout)
 
         self.style_enabled_checkbox = QCheckBox("在生图与测试画风列表中显示")
@@ -1531,6 +1534,12 @@ class AppWindow(QWidget):
                     # =====================================================
             except Exception as e:
                 print(f"加载 {CONFIG_IMAGE_FILE} 失败: {e}")
+
+    def _show_style_health(self):
+        from utils.style_health_dialog import HealthDialog
+        dialog = HealthDialog(self, self.styles_data, self.style_manage_combo.currentText())
+        dialog.exec()
+        dialog.deleteLater()
 
     def load_styles_config(self):
         try:

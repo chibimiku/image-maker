@@ -53,6 +53,35 @@ def entry(tmp_path):
                 eye_hair=dict(face_eyes=[.2, .2, .5, .5], hair=[.2, .6, .6, .9], source_sha256=digest))
 
 
+def test_candidate_is_hash_bound_and_only_enabled_for_its_channel(entry):
+    from tools.check_style_profiles import check_preset
+    hair = dict(role="hair", box=[.2, .6, .6, .9], source_sha256=file_hash(entry["ref_image"]))
+    entry.update(reference_candidates={"long": hair}, generation_profiles={"gemini": {"candidate": "long"}})
+    styles = {"ink": entry}
+    before = copy.deepcopy(styles)
+    context = {}
+    _, post, paths = build_ref_gen_params(styles, "ink", "priority", style_context=context)
+    assert "Image 3" in post and len(paths) == 3
+    assert context["plan"]["candidate"] == "long"
+    assert len(build_ref_gen_params(styles, "ink", "priority", style_sample="preset")[2]) == 2
+    assert len(build_first_pass_request(styles, "ink", {}, content_text="red eyes")["image_paths"]) == 2
+    assert styles == before
+    hair["source_sha256"] = "stale"
+    with pytest.raises(ValueError, match="哈希"):
+        build_ref_gen_params(styles, "ink", "priority")
+    _, errors, _ = check_preset(styles, "ink", False)
+    assert any("候选" in row[1] for row in errors)
+
+
+def test_brief_rule_is_scoped_to_auto_text(entry):
+    styles = {"ink": entry}
+    for sample, expected in [("auto", True), ("preset", False)]:
+        req = build_first_pass_request(styles, "ink", {}, content_text="red eyes", style_sample=sample)
+        assert ("The brief decides" in req["prompt"]) is expected
+        assert "red eyes" in req["prompt"]
+    assert "The brief decides" not in content_rule(plan_style(styles, "ink", "gpt", "auto", "edit")[1])
+
+
 def test_automatic_choices_are_model_specific_and_do_not_mutate_style(entry):
     entry["generation_profiles"] = dict(gpt={"sample": "eye_hair"}, gemini={"sample": "full"},
                                         seedream={"sample": "gray_eye_hair"})

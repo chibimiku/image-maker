@@ -3204,6 +3204,12 @@ class SingleAnalyzerWidget(QWidget):
 
         gen_img_layout.addWidget(self.gen_orig_btn)
         gen_img_layout.addWidget(self.gen_ref_btn)
+        self.preview_request = QPushButton("预览请求")
+        menu = QMenu(self.preview_request)
+        for key, label in (("original", "原始提示词"), ("refined", "优化提示词")):
+            menu.addAction(label).triggered.connect(lambda checked=False, k=key: self._preview_request(k))
+        self.preview_request.setMenu(menu)
+        gen_img_layout.addWidget(self.preview_request)
         gen_img_layout.addWidget(self.anime_convert_btn)
 
         gen_control_layout = QHBoxLayout()
@@ -5483,7 +5489,7 @@ class SingleAnalyzerWidget(QWidget):
 
     def _start_gpt_image_thread(self, prompt_type, prompt_context, task_hash, selected_style_name,
                                styles_data, is_auto=False, analysis_thread_no=None, auto_group_id=None,
-                               timeout_seconds=120):
+                               timeout_seconds=120, *, preview=False):
         """gpt-image-2 通道：画风 prompt_gpt + 身份完整锚 → 新建图片 → 工序加工。"""
         from utils.analysis_gen import build_first_pass_request
 
@@ -5533,6 +5539,10 @@ class SingleAnalyzerWidget(QWidget):
             content_text=content_text, tier="short", size=size or "",
             style_sample=prompt_context.get("style_sample", "auto"),
             wardrobe=prompt_context.get("wardrobe") or {})
+        if preview:
+            from utils.style_preview import show_preview
+            return show_preview(self, dict(title="GPT 首图", model=model, prompt=request_payload["prompt"],
+                                           paths=request_payload["image_paths"], record=request_payload.get("style_record")))
         from utils.gpt_workflow_settings import postprocess_enabled
         request_payload["postprocess_enabled"] = postprocess_enabled()
         request_payload["first_pass_mode"] = str(self.gpt_first_pass_mode.currentData() or "generate")
@@ -5818,18 +5828,25 @@ class SingleAnalyzerWidget(QWidget):
         if getattr(self, "_head_crop_dialog", None) is not None:
             self._head_crop_dialog[1].reject()
 
-    def trigger_image_generation(self, prompt_type, is_auto=False, prompt_bundle=None, analysis_thread_no=None, auto_group_id=None, channel=None):
+    def _preview_request(self, prompt_type):
+        try:
+            self.trigger_image_generation(prompt_type, preview=True)
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, "预览请求", str(exc))
+
+    def trigger_image_generation(self, prompt_type, is_auto=False, prompt_bundle=None, analysis_thread_no=None, auto_group_id=None, channel=None, *, preview=False):
         """按分析提示词生图。显式通道用于任务快照或历史重跑。"""
         ui_channel_pinned = channel is None
         channel = self._selected_generation_channel() if ui_channel_pinned else channel
         gpt_channel = channel == "gpt-image"
         if channel not in ANALYSIS_OFFICIAL_CHANNELS:
-            self.save_img_cfg()
+            if not preview:
+                self.save_img_cfg()
             _, img_key, model_name, api_type = self.get_img_config()
             if gpt_channel:
                 from modules.others.api_backend import get_api_config
                 img_key = get_api_config(api_type="aigc-2d-gpt").get("api_key", "")
-            if not img_key:
+            if not preview and not img_key:
                 if is_auto:
                     self.log_msg("自动生图已跳过：生图 API Key 不能为空，请检查【全局配置】。")
                 else:
@@ -5853,6 +5870,8 @@ class SingleAnalyzerWidget(QWidget):
             if gpt_channel and _json_for_gpt and os.path.isfile(_json_for_gpt):
                 self.log_msg("[gpt 通道] 本次没有 prompt 文本 → 直接用分析产物里的描述作为内容")
             else:
+                if preview:
+                    raise ValueError("请先分析图片或选择有对应提示词的历史记录。")
                 self.log_msg(f"{prompt_type} 提示词为空，已跳过本次生图。")
                 return False
         # 添加面部质量保护后缀，防止因原图打码等原因导致生成模糊面部
@@ -5885,6 +5904,18 @@ class SingleAnalyzerWidget(QWidget):
             self.log_msg(f"[画风取样] {self.style_sample.itemText(self.style_sample.findData(sample))}")
         from utils.wardrobe import validate_wardrobe_style
         validate_wardrobe_style(styles_data, selected_style_name, prompt_context.get("wardrobe"))
+        if preview and gpt_channel:
+            return self._start_gpt_image_thread(prompt_type, prompt_context, task_hash, selected_style_name,
+                                                styles_data, preview=True)
+        if preview and channel in ANALYSIS_OFFICIAL_CHANNELS:
+            from utils.style_preview import show_preview, official_stages
+            from utils.wardrobe import apply_wardrobe
+            source = prompt_context.get("aspect_ratio") or self.current_aspect_ratio
+            plan = prepare_analysis_generation(
+                channel, analysis_gpt_ui_path(), apply_wardrobe(prompt_to_use, prompt_context.get("wardrobe")),
+                styles_data, selected_style_name, self._resolve_ar_for_second_stage(source) or source,
+                style_sample=sample, dry_run=True)
+            return show_preview(self, *official_stages(plan))
         if channel in ANALYSIS_OFFICIAL_CHANNELS:
             if ui_channel_pinned:
                 self._save_gpt_pipeline_ui()
@@ -5899,6 +5930,8 @@ class SingleAnalyzerWidget(QWidget):
                 style_context=style_context
             )
         except (OSError, ValueError) as exc:
+            if preview:
+                raise
             self.log_msg(f"画风参考无效，未发送：{exc}")
             return False
         from utils.styles import gemini_priority_profile_for
@@ -5934,6 +5967,14 @@ class SingleAnalyzerWidget(QWidget):
             if prompt_context.get("wardrobe") and style_ref_paths:
                 from utils.wardrobe import wardrobe_reference_guard
                 post_instructions += "\n\n" + wardrobe_reference_guard(prompt_context["wardrobe"])
+        if preview:
+            from utils.style_preview import show_preview
+            from utils.style_generation import style_record
+            record = style_record(style_context["plan"], style_context["entry"], style_ref_paths,
+                                  prompt=[active_instructions, prompt_to_use, post_instructions], model=model_name)
+            return show_preview(self, dict(title="Gemini 首图", prompt=prompt_to_use, model=model_name,
+                                           paths=style_ref_paths, record=record,
+                                           instructions=active_instructions, post=post_instructions))
         
         self.gen_orig_btn.setEnabled(False)
         self.gen_ref_btn.setEnabled(False)

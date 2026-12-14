@@ -385,6 +385,7 @@ def _write_tab_config(tmp_path, payload=None):
 
 @pytest.fixture(autouse=True)
 def _isolate_repaint_recipe_writes(monkeypatch):
+    monkeypatch.setattr(gpt_image2_tab.GptImage2Widget, "_start_pricing_refresh", lambda self: None)
     # Also cover tests that instantiate a widget without the `tab` fixture.
     monkeypatch.setattr(gpt_image2_tab, "save_repaint_config", lambda conf: None)
 
@@ -406,6 +407,21 @@ def tab(qapp, tmp_path, monkeypatch):
     # The detail and sampling tests below explicitly enable their own hash-bound regions.
     widget._styles_data["tid"] = dict(widget._styles_data["tid"], reference_details_enabled=False)
     return widget
+
+
+def test_preview_matches_send_and_leaves_prepared_record_intact(tab, monkeypatch):
+    from utils import style_preview, cost_estimate
+    monkeypatch.setattr(cost_estimate, "fetch_pricing", lambda *a, **k: pytest.fail("foreground price fetch"))
+    tab.prompt_edit.setPlainText("red eyes")
+    tab._prepared_style = {"existing": True}
+    stages = []
+    monkeypatch.setattr(style_preview, "show_preview", lambda parent, stage: stages.append(stage))
+    tab._preview_request()
+    assert tab._prepared_style == {"existing": True}
+    _, params = tab.build_request()
+    assert stages[0]["prompt"] == params["prompt"]
+    assert stages[0]["paths"] == params["image_paths"]
+    assert stages[0]["record"] == tab._prepared_style
 
 
 def test_tab_has_two_sites_with_per_site_sizes(tab):

@@ -1042,6 +1042,9 @@ class GptImage2Widget(QWidget):
         layout.addLayout(img_btn_row)
 
         action_row = QHBoxLayout()
+        self.preview_request = QPushButton("预览请求")
+        self.preview_request.clicked.connect(self._preview_request)
+        action_row.addWidget(self.preview_request)
         self.generate_btn = QPushButton("开始生成")
         self.generate_btn.clicked.connect(self.generate)
         action_row.addWidget(self.generate_btn)
@@ -1959,7 +1962,19 @@ class GptImage2Widget(QWidget):
         self.size_info_label.setText(size.replace("x", "×"))
         return size
 
-    def build_request(self):
+    def _preview_request(self):
+        from utils.style_preview import show_preview
+        if self.mode_combo.currentText() == MODE_REPAINT:
+            QMessageBox.information(self, "预览请求", "独立重绘请使用工序预览。")
+            return
+        try:
+            _, args = self.build_request(preview=True)
+            show_preview(self, dict(title="GPT 首图", model=args["model"], prompt=args["prompt"],
+                                    paths=args["image_paths"], record=args["style_record"]))
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "预览请求", str(exc))
+
+    def build_request(self, *, preview=False):
         """按当前站点组装 (后端函数, 调用参数)，供 Worker 调用（也便于测试）。"""
         site = self.current_site()
         raw_prompt = self.prompt_edit.toPlainText().strip()
@@ -2008,13 +2023,15 @@ class GptImage2Widget(QWidget):
             prompt += "\n\n" + rendering
         from utils.wardrobe import apply_wardrobe, validate_wardrobe_style
         wardrobe = self.wardrobe_selector.snapshot()
-        self._prepared_wardrobe = wardrobe
+        if not preview:
+            self._prepared_wardrobe = wardrobe
         validate_wardrobe_style(self._styles_data, style_name, wardrobe)
         prompt = apply_wardrobe(prompt, wardrobe)
         # 配色只追加一次，且落点校验依据原正文，不把衣装注入视为已有授权物体。
         if color:
             prompt += raw_with_color[len(raw_prompt):]
-        self._prepared_color = color
+        if not preview:
+            self._prepared_color = color
         image_paths = ordered_reference_images(content_images, style_ref, style_ref_attached=bool(style_ref))
         from utils.style_reference import append_gpt_style_details
         prompt, image_paths = append_gpt_style_details(
@@ -2022,8 +2039,11 @@ class GptImage2Widget(QWidget):
             style_ref, len(content_images), sample=plan["sample"])
         if content_rule(plan):
             prompt += "\n\n" + content_rule(plan)
-        self._prepared_style = style_record(plan, styles.get(style_name), image_paths, len(content_images),
-                                            prompt=prompt, model=model)
+        record = style_record(plan, styles.get(style_name), image_paths, len(content_images),
+                              prompt=prompt, model=model)
+        if preview:
+            return None, dict(prompt=prompt, image_paths=image_paths, model=model, style_record=record)
+        self._prepared_style = record
         # 按最终附件（含自动追加的画风图）选接口，避免 generate 强制把图片发到
         # generations 的非标准 image 字段，再因上游不支持而回退重发。
         mode = "edit" if mode_text == MODE_EDIT or image_paths else "generate"
@@ -2562,7 +2582,7 @@ class GptImage2Widget(QWidget):
             return
         try:
             from utils.cost_estimate import (format_budget, format_pipeline_cost, estimate_pipeline,
-                                             prompt_budget)
+                                             prompt_budget, cached_pricing)
         except Exception as exc:  # noqa: BLE001 - 估算不可用不该影响生图
             self.budget_label.setText(f"（长度/成本估算不可用: {exc}）")
             return
@@ -2588,6 +2608,7 @@ class GptImage2Widget(QWidget):
         try:
             est = estimate_pipeline(
                 max(1, len(text) + len(style_text)),
+                pricing=cached_pricing(),
                 size=str(self.resolve_request_size() if hasattr(self, "resolve_request_size") else
                          self.size_combo.currentData() or DEFAULT_SIZE_BY_SITE.get(self.current_site(),
                                                                                   GPT_IMAGE2_SIZE_SQUARE)),
@@ -2626,7 +2647,7 @@ class GptImage2Widget(QWidget):
         if budget["over_hard"]:
             summary += f" ｜ ⚠ 超硬上限 {budget['total_chars'] - budget['hard_limit']:,}，中转站会断连"
         elif budget["over_soft"]:
-            summary += f" ｜ ⚠ 超建议值（画风参考图会失效），还能砍 {budget['total_chars'] - budget['soft_limit']:,}"
+            summary += f" ｜ 超建议值 {budget['total_chars'] - budget['soft_limit']:,} 字符，参考效果可能减弱"
         else:
             summary += f" ｜ 还能输入约 {budget['remaining_soft']:,} 字符"
         if est:

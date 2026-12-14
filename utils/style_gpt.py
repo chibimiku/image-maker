@@ -51,6 +51,10 @@ PROMPT_GPT_SUFFIX = (
 MIN_CHARS = 150
 MAX_CHARS = 680
 MAX_FIELD_CHARS = 160
+# Editorial targets for new summaries. A small overrun in a complete preset
+# should not send it through destructive repair. These are not API limits.
+VALIDATION_MAX_CHARS = 1024
+VALIDATION_MAX_FIELD_CHARS = 240
 
 # 主体/角色/构图泄漏词：一旦出现在画风说明里，说明模型把参考图主体写进去了。
 # 注意别把渲染层常用词误判：uniform(均匀光)、skin(材质)、face(可能指"表面")、lights(高光) 都不列入；
@@ -269,6 +273,13 @@ def parse_fields(text: str) -> dict:
     return fields
 
 
+def prompt_gpt_length_notes(text):
+    body = str(text or "").strip()
+    lengths = [("总长", len(body), MAX_CHARS)]
+    lengths.extend((k, len(v), MAX_FIELD_CHARS) for k, v in parse_fields(body).items())
+    return [f"{k} {n} 字符，建议 {limit} 以内" for k, n, limit in lengths if n > limit]
+
+
 def validate_prompt_gpt(text: str):
     """校验字段版画风说明。返回 (ok: bool, errors: list[str])。"""
     errors = []
@@ -280,13 +291,13 @@ def validate_prompt_gpt(text: str):
     if missing:
         errors.append("缺字段: " + ", ".join(missing))
     for key, value in fields.items():
-        if len(value) > MAX_FIELD_CHARS:
-            errors.append(f"{key} 过长({len(value)}>{MAX_FIELD_CHARS})")
+        if len(value) > VALIDATION_MAX_FIELD_CHARS:
+            errors.append(f"{key} 过长({len(value)}>{VALIDATION_MAX_FIELD_CHARS})")
     total = len(body)
     if total < MIN_CHARS:
         errors.append(f"太短({total}<{MIN_CHARS})")
-    if total > MAX_CHARS:
-        errors.append(f"太长({total}>{MAX_CHARS})")
+    if total > VALIDATION_MAX_CHARS:
+        errors.append(f"太长({total}>{VALIDATION_MAX_CHARS})")
     low = body.lower()
     # English subject words must be whole words: manga/man and purposeful/pose
     # are rendering vocabulary, not evidence that a subject leaked into the style.

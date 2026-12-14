@@ -110,6 +110,23 @@ def analyzer(qapp, monkeypatch, tmp_path):
     return widget
 
 
+@pytest.mark.parametrize("channel", ["gemini", "gpt-image", "seedream", "seedream-gemini"])
+def test_request_preview_never_dispatches(analyzer, channel, monkeypatch):
+    from utils import style_preview
+    from modules.others import api_backend
+    stages = []
+    monkeypatch.setattr(style_preview, "show_preview", lambda parent, *items: stages.extend(items))
+    monkeypatch.setattr(analyzer, "save_img_cfg", lambda: pytest.fail("preview saved config"))
+    monkeypatch.setattr(api_backend, "get_api_config", lambda **kw: {"base_url": "https://new.aigc2d.com"})
+    monkeypatch.setattr(analyzer, "get_img_config", lambda: ("", "", "test", "aigc2d"))
+    analyzer.trigger_image_generation("original", channel=channel, preview=True,
+                                      prompt_bundle={"original_prompt": "red eyes", "style_name": "tid"})
+    assert stages and "red eyes" in stages[0]["prompt"]
+    assert not analyzer._active_img_threads
+    if channel == "seedream-gemini":
+        assert stages[1]["pending_head"]
+
+
 @pytest.mark.parametrize(("channel", "accept_crop"), [("seedream", True), ("seedream-gemini", True), ("seedream-gemini", False)])
 def test_analysis_official_generation_dispatches_and_keeps_the_task_channel(analyzer, monkeypatch, tmp_path, channel, accept_crop):
     from pathlib import Path

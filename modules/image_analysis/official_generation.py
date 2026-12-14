@@ -23,13 +23,14 @@ def _analysis_size(size, aspect_ratio):
     return f"{width * step}x{height * step}"
 
 
-def prepare_analysis_generation(channel, config_path, prompt, styles, style, aspect_ratio, *, style_sample="auto"):
-    settings = official.load_official_settings(official.SEEDREAM, config_path, resolve_key=True)
+def prepare_analysis_generation(channel, config_path, prompt, styles, style, aspect_ratio, *, style_sample="auto", dry_run=False):
+    settings = official.load_official_settings(official.SEEDREAM, config_path, resolve_key=not dry_run)
     size = _analysis_size(settings["size"], aspect_ratio)
     style = "" if style == "默认(无附加)" else style
     if channel == hybrid.MODE:
-        return hybrid.prepare(config_path, prompt, [], styles, style, seedream_size=size, style_sample=style_sample)
-    if not settings.get("api_key"):
+        return hybrid.prepare(config_path, prompt, [], styles, style, seedream_size=size, style_sample=style_sample,
+                              dry_run=dry_run)
+    if not dry_run and not settings.get("api_key"):
         raise ValueError("请在「设置 → 官方接口 → Seedream」配置密钥。")
     prompt, images = official.prepare_official_prompt(official.SEEDREAM, prompt, [], styles, style,
                                                       style_sample=style_sample)

@@ -1,7 +1,17 @@
 {
-  "version": 1,
+  "version": 2,
+  "defaults": {
+    "gpt": {"sample": "preset", "brief_priority": true},
+    "gemini": {"sample": "preset", "brief_priority": true},
+    "seedream": {"sample": "preset"},
+    "hybrid": {"sample": "preset"}
+  },
   "styles": {
     "tinkle-style": {
+      "reference_candidates": {
+        "wide_fringe": {"role": "hair", "box": [0.23709677, 0.13697917, 0.36774194, 0.21145833], "source_sha256": "f645bc0b2100ce75d56f56326f7a83868b9e970f07ea090d9e71700fbd678390"},
+        "overlapping_locks": {"role": "hair", "box": [0.26451613, 0.26302083, 0.39758065, 0.36822917], "source_sha256": "f645bc0b2100ce75d56f56326f7a83868b9e970f07ea090d9e71700fbd678390"}
+      },
       "generation_profiles": {
         "gpt": {
           "sample": "preset"

@@ -308,6 +308,9 @@ def build_first_pass_request(styles_data, style_name, analysis_result, content_t
     motif_prompt = style_motif_prompt(styles_data or {}, name)
     motif_clauses = [motif_prompt] if motif_prompt else []
     first_clauses = first_pass_rendering_clauses(entry) + generation_clauses + proportion_clauses + motif_clauses
+    rule = content_rule(plan)
+    if rule and plan["task"] == "text":
+        first_clauses = [rule, *first_clauses]
     payload = build_gpt_image_request(analysis_result, style_text=style_text, style_ref_path=ref,
                                       user_hint=user_hint, tier=tier,
                                       extra_clauses=first_clauses,
@@ -363,8 +366,8 @@ def build_first_pass_request(styles_data, style_name, analysis_result, content_t
         payload["skip_identity_refine"] = False
         payload["generation_clauses"] = list(payload["generation_clauses"]) + [block]
         payload["identity_correction_clauses"] = list(payload["identity_correction_clauses"]) + [wardrobe_continuity(wardrobe)]
-    if content_rule(plan):
-        payload["prompt"] += "\n\n" + content_rule(plan)
+    if rule and plan["task"] != "text":
+        payload["prompt"] += "\n\n" + rule
     payload["style_record"] = style_record(plan, entry, payload["image_paths"],
                                            int(payload["has_content_ref"]), prompt=payload["prompt"])
     return payload

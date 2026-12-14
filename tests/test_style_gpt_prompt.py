@@ -216,6 +216,17 @@ def test_validate_rejects_subject_words():
     assert any("主体" in e for e in errors)
 
 
+def test_length_target_is_advisory_but_runaway_fields_and_totals_are_rejected():
+    from utils.style_gpt import prompt_gpt_length_notes
+    fields = {k: "x" * 70 for k in FIELD_KEYS}
+    fields["Lighting"] = "y" * 169
+    text = format_prompt_gpt(fields)
+    assert validate_prompt_gpt(text) == (True, [])
+    assert len(prompt_gpt_length_notes(text)) == 2
+    assert not validate_prompt_gpt(format_prompt_gpt(dict(fields, Lighting="y" * 241)))[0]
+    assert not validate_prompt_gpt(format_prompt_gpt({k: "x" * 140 for k in FIELD_KEYS}))[0]
+
+
 def test_validate_rejects_too_long():
     long_text = format_prompt_gpt({k: "very long value, " * 12 for k in FIELD_KEYS})
     ok, errors = validate_prompt_gpt(long_text)

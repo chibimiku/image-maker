@@ -77,6 +77,14 @@ def _load_cache():
         return {}
 
 
+def cached_pricing():
+    """Safe on the GUI thread, including when the last price refresh expired."""
+    cached = _load_cache()
+    if isinstance(cached, dict) and cached.get("models"):
+        return cached
+    return {"fetched_at": 0, "group_ratio": {}, "models": dict(FALLBACK_PRICING)}
+
+
 def fetch_pricing(force: bool = False, timeout: float = 30):
     """取价目表（模型倍率 + 分组倍率），带本地缓存；失败回退内置快照。"""
     cache = _load_cache()
