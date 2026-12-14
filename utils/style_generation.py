@@ -166,6 +166,9 @@ def style_record(plan, entry, paths, content_count=0, *, prompt="", model=""):
             role = "base_image" if plan["task"] == "edit" and i == 1 else "content"
         elif full and p.resolve() in (Path(full).resolve(), (Path(__file__).resolve().parents[1] / full).resolve()):
             role = "style_full"
+        elif (channel == "seedream" and not content_count and plan["requested"] == "auto"
+              and len(specs) < i < len(paths)):
+            role = "style_supplement"
         else:
             role = "style_detail"
         row = dict(index=i, path=str(p.resolve()), role=role)

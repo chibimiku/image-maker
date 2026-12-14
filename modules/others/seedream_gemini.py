@@ -60,7 +60,8 @@ def prepare(config_path, scene, references, styles, style, *, seedream_size=None
             settings["watermark"] = watermark
         if not dry_run and not settings.get("api_key"):
             raise ValueError("请在官方接口设置中配置 Seedream 的密钥。")
-        prompt, images = official.prepare_official_prompt(official.SEEDREAM, scene, references, styles, style)
+        prompt, images = official.prepare_official_prompt(official.SEEDREAM, scene, references, styles, style,
+                                                         hybrid_base=True)
         seedream = {"settings": settings, "prompt": prompt, "images": images,
                     "style_record": seedream_record(styles, style, "auto", images, len(references), prompt, settings)}
     content_count = len(references)

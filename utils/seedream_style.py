@@ -6,7 +6,7 @@ from pathlib import Path
 
 from utils.prompt_loader import read_prompt_file
 from utils.style_gpt import style_prompt_gpt
-from utils.style_reference import detail_reference_paths, sample_roles
+from utils.style_reference import detail_reference_paths, file_hash, sample_roles
 from utils.styles import is_wardrobe_style, motif_prompt_from_clauses, normalize_style_entry, style_enabled, style_motif_prompt
 
 
@@ -185,7 +185,61 @@ def seedream_head_redraw_style(styles, style_name, *, style_sample="auto"):
     return "\n\n".join(filter(None, lines)), crops, full
 
 
-def build_seedream_style_request(styles, style_name, content, content_images, *, style_sample="auto"):
+def _additional_works(profile, features, reference):
+    """Only use bundled works with their original primary image. Never fetch at generation time."""
+    custom = "additional_works" in profile
+    works = profile.get("additional_works", features.get("additional_works", []))
+    if not isinstance(works, list) or len(works) > 2:
+        raise ValueError("Seedream 补充作品应为最多两幅的列表")
+    if not works:
+        return []
+    primary = file_hash(reference)
+    if not custom and primary != features.get("primary_sha256"):
+        return []
+    seen = {primary}
+    paths = []
+    for work in works:
+        if not isinstance(work, dict) or not isinstance(work.get("path"), str) or not work["path"]:
+            raise ValueError("Seedream 补充作品需要 path 和 sha256")
+        path = _PROJECT_ROOT / work["path"]
+        if not path.is_file() and not custom:
+            return []  # optional local artwork pack absent on a clean checkout
+        if not path.is_file() or file_hash(path) != work.get("sha256"):
+            raise ValueError(f"Seedream 补充作品缺失或哈希不符：{path}")
+        if work["sha256"] in seen:
+            raise ValueError("Seedream 补充作品不能重复或与主图相同")
+        seen.add(work["sha256"])
+        paths.append(str(path))
+    return paths
+
+
+def _drawing_first(roles, signature, profile, defaults, style_text, rendering, surface,
+                   default_guide, content):
+    """One pass over the preset's actual painting cues, then the unmodified scene."""
+    eyes = profile.get("portrait_eye_prompt") or defaults.get("eyes") or profile.get("eye_rendering_prompt")
+    skin = profile.get("skin_rendering_prompt") or defaults.get("skin")
+    hair = profile.get("hair_rendering_prompt") or defaults.get("hair")
+    return "\n\n".join(filter(None, (
+        "\n".join(roles),
+        "Draw the entire scene in the full reference's hand. The crops magnify its brushwork. "
+        "Rebuild the face in the requested view, carrying over eye geometry, facial simplification, "
+        "stroke rhythm and the way edges disappear into light.",
+        signature, style_text,
+        f"Eye painting: {eyes}" if eyes else "",
+        f"Hair painting: {hair}" if hair else "",
+        f"Skin painting: {skin}" if skin else "",
+        *rendering,
+        f"Clothing and accessory rendering: {surface}" if surface else "",
+        default_guide,
+        f"Requested scene:\n{content}",
+        "Keep the specified identity, hair arrangement, colours, expression, gaze and composition. "
+        "Use the reference for how to draw these features. Adapt its light and dark relationships "
+        "to the requested colours. Optional accents may fill unspecified details.",
+    )))
+
+
+def build_seedream_style_request(styles, style_name, content, content_images, *, style_sample="auto",
+                                 hybrid_base=False):
     """Borrow drawing treatment while maintaining the subject's design."""
     images = list(content_images)
     from utils.style_generation import plan_style
@@ -310,6 +364,34 @@ def build_seedream_style_request(styles, style_name, content, content_images, *,
     scene_rendering = ""
     if not content_count:
         scene_style = str(profile.get("scene_rendering_prompt") or defaults.get("scene") or "").strip()
+        signature = str(profile.get("drawing_signature", features.get("drawing_signature")) or "").strip()
+        if (signature and not hybrid_base and plan["requested"] == "auto" and style_sample == "preset"
+                and any(item["role"] == "face_eyes" for item in details)):
+            compact_roles = [f"Image {i}: {_DETAIL_ROLES[item['role']]}."
+                             for i, item in enumerate(details, 1)]
+            works = _additional_works(profile, features, reference)
+            if works:
+                start = len(images)
+                images[-1:-1] = works
+                label = (f"Image {start}: overall painting technique in another work."
+                         if len(works) == 1 else
+                         f"Images {start} and {start + 1}: overall painting technique in two other works.")
+                compact_roles.append(label + " Borrow shared strokes only. Keep the requested viewpoint and design.")
+            compact_roles.append(f"Image {len(images)}: {_EXPANDED_FULL_ROLE}.")
+            preference = str(profile.get("look_preference", features.get("look_preference")) or "").strip()
+            if preference:
+                suggestion = (
+                    "Optional character design, only for an existing human character with an open design. "
+                    "Apply each suggestion independently only where both the scene and any preset defaults "
+                    "leave that feature unspecified. Preserve established identities, requested hair length, "
+                    "parting, forehead visibility, texture, hair and eye colours, pose and framing. "
+                    + preference
+                )
+                default_guide = "\n".join(filter(None, (default_guide, suggestion)))
+            return _drawing_first(
+                compact_roles, signature, profile, defaults, style_text,
+                (feature_rendering, guide, motif, rendering_prompt, motif_rendering, scene_style),
+                surface, default_guide, content), images
         if style_sample != "preset":
             # Retain preset-specific cues, collapse repeated generic canvas and colour instructions.
             return "\n\n".join(filter(None, (

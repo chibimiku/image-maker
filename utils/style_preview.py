@@ -34,6 +34,7 @@ def preview_page(title, prompt, paths, record=None, model="", pending_head=False
     label.setWordWrap(True)
     layout.addWidget(label)
     roles = {"style_full": "画风全图", "style_detail": "画风局部", "content": "素材", "base_image": "底图"}
+    roles["style_supplement"] = "补充画风作品"
     details = {"face_eyes": "脸眼", "hair": "头发", "material": "材质"}
     split = QSplitter()
     left = QWidget()

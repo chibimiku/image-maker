@@ -149,6 +149,87 @@ def test_seedream_edit_preserves_three_references_and_wires_only_ark_fields(monk
                for data, path in zip(sent["json"]["image"], images, strict=True))
 
 
+@pytest.mark.parametrize("name, cue", [
+    ("tinkle-style", "finest parallel strands"),
+    ("shiratamaco-v2-style", "almost point-like mouth"),
+    ("kishida-mel-style", "round dark irises"),
+    ("waterink-style", "untouched paper slivers"),
+    ("sakura-shiori-crystal", "refracted glints"),
+])
+def test_seedream_drawing_first_is_scoped_to_auto_and_preserves_attachments(tmp_path, name, cue):
+    ref = tmp_path / "art.png"
+    ref.write_bytes(_png())
+    entry = dict(ref_image=str(ref), prompt_gpt="Draw in fine strokes.",
+                 reference_details_enabled=True, reference_detail_crops=[
+                     dict(role="face_eyes", box=[0, 0, .5, .5], source_sha256=file_hash(ref))])
+    styles = {name: entry}
+    scene = "A side part, red eyes and one braid."
+
+    def build(images=None, **kwargs):
+        return official.prepare_official_prompt(official.SEEDREAM, scene, images or [], styles, name, **kwargs)
+
+    before, paths = build(style_sample="preset")
+    after, actual = build()
+    assert paths == actual and len(paths) == 2
+    assert after.count(scene) == 1 and after.count(cue) == 1
+    assert after.index("Image 1:") < after.index("Image 2:") < after.index(cue) < after.index(scene)
+    assert "Eye painting:" in after and len(after) < len(before)
+    assert build(hybrid_base=True) == (before, paths)
+    assert build([str(ref)]) == build([str(ref)], style_sample="preset")
+    assert cue not in build(style_sample="full")[0]
+    marker = "Optional character design"
+    assert after.count(marker) == 1
+    assert marker not in before and marker not in build([str(ref)])[0]
+    entry["seedream_generation"] = {"look_preference": "Prefer a single ribbon."}
+    custom, _ = build()
+    assert "Prefer a single ribbon." in custom and scene in custom
+    entry["seedream_generation"]["look_preference"] = ""
+    disabled, _ = build()
+    assert marker not in disabled and cue in disabled
+    entry["seedream_generation"] = {"drawing_signature": ""}
+    assert build() == (before, paths)
+
+
+def test_seedream_supplement_order_integrity_and_manual_override(tmp_path):
+    from utils.style_generation import seedream_record
+    ref = tmp_path / "primary.png"
+    ref.write_bytes(_png())
+    works = []
+    for color in ("green", "blue"):
+        path = tmp_path / f"{color}.png"
+        path.write_bytes(_png(color))
+        works.append(dict(path=str(path), sha256=file_hash(path)))
+    name = "tinkle-style"
+    profile = {"additional_works": works}
+    styles = {name: dict(ref_image=str(ref), prompt_gpt="Fine lines.", seedream_generation=profile,
+                        reference_details_enabled=True, reference_detail_crops=[
+                            dict(role="face_eyes", box=[0, 0, .5, .5], source_sha256=file_hash(ref))])}
+
+    def build(images=None, **kwargs):
+        return official.prepare_official_prompt(official.SEEDREAM, "Black bob.", images or [], styles, name, **kwargs)
+
+    prompt, paths = build()
+    assert paths[1:] == [w["path"] for w in works] + [str(ref)]
+    assert "Images 2 and 3:" in prompt and "Image 4:" in prompt
+    record = seedream_record(styles, name, "auto", paths, 0, prompt, {})
+    assert [r["role"] for r in record["references"]] == [
+        "style_detail", "style_supplement", "style_supplement", "style_full"]
+    for _, other in (build(style_sample="preset"), build(style_sample="full"),
+                     build(hybrid_base=True), build([str(ref)])):
+        assert not set(other).intersection(w["path"] for w in works)
+    profile["additional_works"] = works[:1]
+    assert "Image 2: overall painting technique" in build()[0]
+    profile["additional_works"] = []
+    assert build()[1] == [paths[0], paths[-1]]
+    profile["additional_works"] = works[:1] * 2
+    with pytest.raises(ValueError, match="重复"):
+        build()
+    profile["additional_works"] = works
+    Path(works[0]["path"]).write_bytes(_png("purple"))
+    with pytest.raises(ValueError, match="哈希"):
+        build()
+
+
 def test_seedream_style_keeps_character_design_separate_from_grayscale_face_reference(tmp_path):
     reference = tmp_path / "style.png"
     reference.write_bytes(_png())

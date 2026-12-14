@@ -8,6 +8,13 @@
     ]
   },
   "tinkle-style": {
+    "primary_sha256": "f645bc0b2100ce75d56f56326f7a83868b9e970f07ea090d9e71700fbd678390",
+    "additional_works": [
+      {"path": "data/style-ref/tinkle/ga15-ver2.webp", "sha256": "95dbd203bf15fcec26d729579bfa73fa2c3f491f6e8b16c6182fe25a4b7f11cf"},
+      {"path": "data/style-ref/tinkle/ga22.webp", "sha256": "70c883693d9989453ff1eca41d069f47f3267311b1ef2a342e0cf5cecc20dd41"}
+    ],
+    "look_preference": "For loose hair of unspecified length, favour long flowing locks with fine temple strands. Where colour is open, favour pale silver with a soft rose sheen.",
+    "drawing_signature": "At face scale keep the shaded nose tiny, the mouth a short tapered mark, the cheek-to-chin curve shallow and the lower lashes almost weightless. Let the brightest iris facets and the finest parallel strands remain distinct even in a small face.",
     "default_design_prompt": "When the scene leaves the front hairstyle open, give the character full straight-across bangs from temple to temple, as in the reference. The fringe is a continuous curtain of straight downward strands, cut blunt and nearly level just above the eyebrows, with tiny divisions at the tips. The hair at each temple falls straight down beside the face. Keep the specified hair colour and back hairstyle. Follow any explicit front hairstyle, forehead opening or fringe requested in the scene.",
     "rendering_prompt": "Keep fine tinted contours, a short rounded lower face and concise nose and mouth marks. Use narrow rose-violet rim light and cool chromatic shadows in the scene's local colours. Use semi-transparent colour layering and denser overlaps for any sheer material already specified. Concentrate coloured edge light and tiny jewel-like accents near existing focal details.",
     "feature_rendering_prompt": "Make the contrast between opaque satin and coloured transmitted light legible in each requested sheer layer. At existing lace, connect the scallops with fine tinted lines and keep the cutout spaces open with their backing colour showing.",
@@ -34,6 +41,8 @@
     "feature_rendering_prompt": "Give existing glossy materials broad, directional reflection bands that bend with the surface and end in sharp steps at turns. Keep diffuse skin and matte fabric in quieter warm planes beside the deep coloured shadows."
   },
   "waterink-style": {
+    "look_preference": "Favour a simple swept-back silhouette with a few loose, tapering wisps.",
+    "drawing_signature": "Build the hair from joined pools of near-black ink. Split their silhouettes with narrow untouched paper slivers and a few dry, broken brush tips. Describe the nose, eyelid and lips with economical tapered marks. Let much of the cheek and surrounding paper remain untouched. Reserve sparse local pigment for the requested colours.",
     "feature_rendering_prompt": "Carry distance with untouched paper, broken dry-brush silhouettes and progressively diluted ink. Use a few loaded strokes with dark pooled ends to anchor the nearest forms.",
     "motif_clauses": [
       "a short ink-wash branch or sparse blossom dabs merging into the paper at one edge"
@@ -46,6 +55,8 @@
     "feature_rendering_prompt": "Break soft, cool reflected light into little silvery marks on the lit turns of existing shapes. Let distant patches of light merge into the soft painted background, with only a few crystalline points near focus."
   },
   "shiratamaco-v2-style": {
+    "look_preference": "Favour soft rounded locks framing the cheeks and a lightly parted fringe with airy tips.",
+    "drawing_signature": "Use a very short lower face, almost point-like mouth, tiny nose light and nearly absent lower eyelid. Group the hair into broad, quiet dark shapes interrupted by sparse angular slivers of light and a few drifting ends. Keep transitions luminous and the iris reflections soft and low in contrast.",
     "feature_rendering_prompt": "Partly lose the shadow-side hair silhouette into a dusk-coloured field, with a slim warm light behind the opposite wisps. Keep luminous skin, powdery cloth and small eye glints as distinct focal surfaces."
   },
   "sheya-style": {
@@ -92,6 +103,8 @@
     ]
   },
   "kishida-mel-style": {
+    "look_preference": "Favour a natural off-centre part with soft, slightly uneven ends beside the cheeks.",
+    "drawing_signature": "Set widely spaced round dark irises in softly drawn, nearly circular openings, with restrained highlights. Let the cheek turn gently into a short chin. Group hair in broad matte overlapping planes with fine scalloped separations at their tips. Carry a fine paper tooth through the painted midtones.",
     "feature_rendering_prompt": "In outdoor settings, separate the clear daylight opening from darker foliage silhouettes. Paint nearer leaves and fabric turns with broken coloured-pencil edges, with softer watercolour shapes farther away.",
     "motif_clauses": [
       "a few fine petal or leaf strokes at an open edge when vegetation fits the setting"
@@ -123,6 +136,8 @@
     "feature_rendering_prompt": "Use elastic ink contours and quiet transparent washes shaped around open paper. When the scene already has botanical ornament, build it with clusters of individually drawn blossoms, slender leaves and spaced light gaps."
   },
   "sakura-shiori-crystal": {
+    "look_preference": "Favour long, gently curved locks with fine wisps at the temples and a single translucent hair ornament if accessories are open.",
+    "drawing_signature": "Dissolve the edges of fine backlit hair strands into the light, catching a few in thin violet lines. Keep the nose and mouth minute. Place tiny, sharp refracted glints within the transparent iris layers and repeat that fine prismatic edge rhythm sparingly on lit folds and water.",
     "feature_rendering_prompt": "Give existing crystal, glass or clear trim a sharp double edge and a coloured caustic on the neighbouring surface. Let the background remain visible through each transparent shape and distinguish crystal refraction from smooth satin shine."
   },
   "ha9siro-luminous": {
