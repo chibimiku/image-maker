@@ -24,6 +24,8 @@ import publish_server as ps
 @pytest.fixture
 def queue(tmp_path, monkeypatch):
     monkeypatch.setattr(ps, "DB_PATH", str(tmp_path / "queue.db"))
+    monkeypatch.setattr(ps, "CONFIG_FILE", str(tmp_path / "config.json"))
+    ps.save_config({"port": ps.DEFAULT_PORT, "pixiv_enabled": True})
     ps.init_db()
     return tmp_path
 

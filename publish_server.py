@@ -30,6 +30,12 @@ os.makedirs(DATA_DIR, exist_ok=True)
 
 # ── 默认配置 ──────────────────────────────────────────────
 DEFAULT_PORT = 18765
+DEFAULT_CONFIG = {
+    "port": DEFAULT_PORT,
+    "pixiv_enabled": False,   # Pixiv 投稿开关：默认关闭（账号停用后不再派发 Pixiv 任务）
+    "show_pixiv": True,       # GUI 是否显示 Pixiv 列 / 筛选
+    "show_chichipui": True,   # GUI 是否显示 Chichi-pui 列 / 筛选
+}
 
 
 def port_is_available(port: int) -> bool:
@@ -44,18 +50,45 @@ def port_is_available(port: int) -> bool:
 
 
 def load_config():
+    cfg = dict(DEFAULT_CONFIG)
     if os.path.exists(CONFIG_FILE):
         try:
             with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                cfg.update(loaded)
         except Exception:
             pass
-    return {"port": DEFAULT_PORT}
+    try:
+        cfg["port"] = int(cfg.get("port", DEFAULT_PORT) or DEFAULT_PORT)
+    except (TypeError, ValueError):
+        cfg["port"] = DEFAULT_PORT
+    for key in ("pixiv_enabled", "show_pixiv", "show_chichipui"):
+        cfg[key] = bool(cfg.get(key))
+    return cfg
 
 
 def save_config(cfg: dict):
     with open(CONFIG_FILE, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
+
+
+def pixiv_posting_enabled() -> bool:
+    """Pixiv 投稿总开关；每次读取配置文件，GUI 改完立即对 API 生效。"""
+    return bool(load_config().get("pixiv_enabled", False))
+
+
+def void_pixiv_unfinished(conn) -> int:
+    """Pixiv 投稿关闭时，把未完成的 Pixiv 状态（pending/uploading）置为 error。
+
+    只改 pixiv_status 一列；chichipui_status（含卡在 uploading 的）保持原样。
+    """
+    cur = conn.execute(
+        "UPDATE publish_queue SET pixiv_status = 'error', updated_at = datetime('now','localtime') "
+        "WHERE pixiv_status IN ('pending', 'uploading')"
+    )
+    conn.commit()
+    return cur.rowcount
 
 
 # ── 数据库 ────────────────────────────────────────────────
@@ -108,6 +141,10 @@ def init_db():
     if backfilled:
         print(f"[publish] 已从投稿 JSON 回填 {backfilled} 条记录的 group_id/group_order")
     missing = check_pending_files(conn)
+    if not pixiv_posting_enabled():
+        voided = void_pixiv_unfinished(conn)
+        if voided:
+            print(f"[publish] Pixiv 投稿已关闭：{voided} 条未完成的 Pixiv 记录已置为 error")
     conn.close()
     return missing
 
@@ -531,10 +568,35 @@ def image_to_base64(image_path: str) -> str | None:
 flask_app = Flask(__name__)
 flask_app.teardown_appcontext(close_db)
 
+
+@flask_app.after_request
+def _add_cors_headers(resp):
+    """油猴脚本在 chichi-pui.com 页面上访问本机 127.0.0.1:18765，需要跨域头。"""
+    resp.headers.setdefault("Access-Control-Allow-Origin", "*")
+    resp.headers.setdefault("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, OPTIONS")
+    resp.headers.setdefault("Access-Control-Allow-Headers", "Content-Type")
+    resp.headers.setdefault("Access-Control-Allow-Private-Network", "true")
+    return resp
+
+
 VALID_STATUS = ("pending", "uploading", "uploaded", "error")
 VALID_PLATFORM = ("pixiv", "chichipui")
 STATUS_LABELS = {"pending": "待上传", "uploading": "正在上传", "uploaded": "已上传", "error": "错误"}
 STATUS_VALUES = {label: value for value, label in STATUS_LABELS.items()}
+
+
+@flask_app.route("/api/config", methods=["GET"])
+def api_get_config():
+    """投稿开关查询：Pixiv 关闭时油猴脚本不提供「💾 优化版 / 原版」按钮。"""
+    cfg = load_config()
+    return jsonify({
+        "code": 0,
+        "data": {
+            "pixiv_enabled": bool(cfg.get("pixiv_enabled", False)),
+            "show_pixiv": bool(cfg.get("show_pixiv", True)),
+            "show_chichipui": bool(cfg.get("show_chichipui", True)),
+        },
+    })
 
 
 def _row_to_item(r) -> dict:
@@ -654,6 +716,8 @@ def api_latest_pending():
     platform = request.args.get("platform", "pixiv", type=str)
     if platform not in VALID_PLATFORM:
         return jsonify({"code": 400, "message": "invalid platform, use pixiv or chichipui"}), 400
+    if platform == "pixiv" and not pixiv_posting_enabled():
+        return jsonify({"code": 1, "message": "pixiv posting is disabled", "data": None})
     col = "pixiv_status" if platform == "pixiv" else "chichipui_status"
     claim_mode = _claim_mode(request.args.get("claim"))
     with_base64 = _flag_arg(request.args.get("with_base64"), True)
@@ -950,12 +1014,14 @@ def add_to_queue(image_path: str, json_path_override: str | None = None) -> dict
         item_uuid = str(uuid.uuid4())
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         group_id, group_order = metadata_group_fields(metadata)
+        # Pixiv 投稿关闭时新条目直接记 error，不留永远不会被处理的 pending
+        pixiv_status = "pending" if pixiv_posting_enabled() else "error"
         conn.execute(
             """INSERT INTO publish_queue (uuid, image_path, image_md5, json_path, metadata,
                pixiv_status, chichipui_status, group_id, group_order, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)""",
             [item_uuid, image_path, image_md5, json_path, metadata_str,
-             group_id, group_order, now, now],
+             pixiv_status, group_id, group_order, now, now],
         )
         conn.commit()
         # chichi-pui 单张 10MB：入队时就把 WebP 变体算好（原图保留、绝不覆盖），
@@ -1004,7 +1070,7 @@ from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QLineEdit, QSpinBox, QTableWidget, QTableWidgetItem,
     QPlainTextEdit, QHeaderView, QAbstractItemView, QSplitter, QMessageBox,
-    QStyledItemDelegate, QComboBox, QMenu, QToolTip,
+    QStyledItemDelegate, QComboBox, QMenu, QToolTip, QCheckBox,
 )
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QObject, QSize, QByteArray, QBuffer, QIODevice, QEvent
 from PyQt6.QtGui import QDragEnterEvent, QDropEvent, QPixmap, QHelpEvent, QCursor
@@ -1080,20 +1146,40 @@ class PublishServerWindow(QMainWindow):
 
         self.status_label = QLabel("● 未启动")
         top_layout.addWidget(self.status_label)
+        top_layout.addSpacing(16)
+
+        self.chk_pixiv_enabled = QCheckBox("启用 Pixiv 投稿")
+        self.chk_pixiv_enabled.setChecked(bool(self._config.get("pixiv_enabled", False)))
+        self.chk_pixiv_enabled.setToolTip(
+            "关闭时不派发 Pixiv 投稿任务，油猴脚本也不再显示「💾 优化版 / 原版」按钮；chichi-pui 投稿不受影响。")
+        top_layout.addWidget(self.chk_pixiv_enabled)
+
+        self.chk_show_pixiv = QCheckBox("显示 Pixiv")
+        self.chk_show_pixiv.setChecked(bool(self._config.get("show_pixiv", True)))
+        self.chk_show_pixiv.setToolTip("在表格和筛选栏中显示 Pixiv 列")
+        top_layout.addWidget(self.chk_show_pixiv)
+
+        self.chk_show_chichipui = QCheckBox("显示 Chichi-pui")
+        self.chk_show_chichipui.setChecked(bool(self._config.get("show_chichipui", True)))
+        self.chk_show_chichipui.setToolTip("在表格和筛选栏中显示 Chichi-pui 列")
+        top_layout.addWidget(self.chk_show_chichipui)
+
         top_layout.addStretch()
 
         root_layout.addLayout(top_layout)
 
         # ── 筛选栏 ──
         filter_layout = QHBoxLayout()
-        filter_layout.addWidget(QLabel("筛选 Pixiv:"))
+        self.label_filter_pixiv = QLabel("筛选 Pixiv:")
+        filter_layout.addWidget(self.label_filter_pixiv)
         self.filter_pixiv = QComboBox()
         self.filter_pixiv.addItems(["全部", *STATUS_VALUES])
         self.filter_pixiv.currentTextChanged.connect(self._on_filter_changed)
         filter_layout.addWidget(self.filter_pixiv)
 
         filter_layout.addSpacing(20)
-        filter_layout.addWidget(QLabel("筛选 Chichi-pui:"))
+        self.label_filter_chichipui = QLabel("筛选 Chichi-pui:")
+        filter_layout.addWidget(self.label_filter_chichipui)
         self.filter_chichipui = QComboBox()
         self.filter_chichipui.addItems(["全部", *STATUS_VALUES])
         self.filter_chichipui.currentTextChanged.connect(self._on_filter_changed)
@@ -1204,10 +1290,17 @@ class PublishServerWindow(QMainWindow):
         # 图片悬浮预览缓存
         self._tooltip_cache = {}
 
+        # 平台显示 / Pixiv 投稿开关（持久化到 config-publish.json）
+        self._apply_platform_visibility()
+        self.chk_show_pixiv.toggled.connect(self._on_show_platform_toggled)
+        self.chk_show_chichipui.toggled.connect(self._on_show_platform_toggled)
+        self.chk_pixiv_enabled.toggled.connect(self._on_pixiv_enabled_toggled)
+
         # 初始化数据库并刷新
         missing = init_db()
         self._refresh_table()
         self._log("GUI 初始化完成，数据库就绪。")
+        self._log("Pixiv 投稿开关：" + ("开启" if self._config.get("pixiv_enabled", False) else "关闭"))
         if missing:
             self._log(f"启动检查：{len(missing)} 条待发送记录的图片已缺失，已标为错误并跳过。")
 
@@ -1218,6 +1311,43 @@ class PublishServerWindow(QMainWindow):
             self._log(f"端口 {saved_port} 空闲，已自动启动。")
         else:
             self._log(f"端口 {saved_port} 已被占用，请手动切换端口后启动。")
+
+    # ── 平台显示 / Pixiv 投稿开关 ──
+    def _apply_platform_visibility(self):
+        show_p = bool(self._config.get("show_pixiv", True))
+        show_c = bool(self._config.get("show_chichipui", True))
+        self.table.setColumnHidden(0, not show_p)
+        self.table.setColumnHidden(1, not show_c)
+        self.label_filter_pixiv.setVisible(show_p)
+        self.filter_pixiv.setVisible(show_p)
+        self.label_filter_chichipui.setVisible(show_c)
+        self.filter_chichipui.setVisible(show_c)
+
+    def _on_show_platform_toggled(self, _checked=None):
+        self._config["show_pixiv"] = self.chk_show_pixiv.isChecked()
+        self._config["show_chichipui"] = self.chk_show_chichipui.isChecked()
+        save_config(self._config)
+        self._apply_platform_visibility()
+        # 隐藏平台时把它的筛选重置为「全部」，避免隐藏条件下还在过滤
+        if not self._config["show_pixiv"] and self.filter_pixiv.currentText() != "全部":
+            self.filter_pixiv.setCurrentText("全部")
+        if not self._config["show_chichipui"] and self.filter_chichipui.currentText() != "全部":
+            self.filter_chichipui.setCurrentText("全部")
+        self._refresh_table()
+
+    def _on_pixiv_enabled_toggled(self, checked):
+        self._config["pixiv_enabled"] = bool(checked)
+        save_config(self._config)
+        if not checked:
+            conn = sqlite3.connect(DB_PATH)
+            try:
+                voided = void_pixiv_unfinished(conn)
+            finally:
+                conn.close()
+            self._log(f"Pixiv 投稿已关闭：{voided} 条未完成的 Pixiv 记录（pending/uploading）已置为 error；chichi-pui 状态未改动。")
+        else:
+            self._log("Pixiv 投稿已开启。")
+        self._refresh_table()
 
     # ── 筛选变更 ──
     def _on_filter_changed(self):
@@ -1370,21 +1500,29 @@ class PublishServerWindow(QMainWindow):
 
     # ── 清除已上传 ──
     def _clear_uploaded(self):
+        pixiv_on = bool(self._config.get("pixiv_enabled", False))
+        if pixiv_on:
+            question = "确定要清除两个平台都已上传的记录吗？"
+            sql = "DELETE FROM publish_queue WHERE pixiv_status = 'uploaded' AND chichipui_status = 'uploaded'"
+            done_msg = "已清除两个平台都已上传的记录。"
+        else:
+            question = "Pixiv 投稿已关闭：确定要清除 chichi-pui 已上传、Pixiv 为 error/uploaded 的记录吗？"
+            sql = ("DELETE FROM publish_queue WHERE chichipui_status = 'uploaded' "
+                   "AND pixiv_status IN ('uploaded', 'error')")
+            done_msg = "已清除 chichi-pui 已上传的记录（Pixiv 投稿关闭）。"
         reply = QMessageBox.question(
-            self, "确认", "确定要清除两个平台都已上传的记录吗？",
+            self, "确认", question,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
         conn = sqlite3.connect(DB_PATH)
-        conn.execute(
-            "DELETE FROM publish_queue WHERE pixiv_status = 'uploaded' AND chichipui_status = 'uploaded'"
-        )
+        conn.execute(sql)
         conn.commit()
         conn.close()
         self._current_page = 1
         self._refresh_table()
-        self._log("已清除两个平台都已上传的记录。")
+        self._log(done_msg)
 
     # ── 删除选中 ──
     def _delete_selected(self):
@@ -1607,9 +1745,13 @@ def smoke_test():
     import tempfile
 
     # 用临时数据库，避免污染真实数据
-    global DB_PATH
+    global DB_PATH, CONFIG_FILE
     original_db = DB_PATH
+    original_config = CONFIG_FILE
     DB_PATH = os.path.join(tempfile.gettempdir(), "publish_smoke_test.db")
+    tmpdir = tempfile.mkdtemp()
+    CONFIG_FILE = os.path.join(tmpdir, "config.json")
+    save_config({"port": DEFAULT_PORT, "pixiv_enabled": True})
 
     errors = []
 
@@ -1619,7 +1761,6 @@ def smoke_test():
         print("[PASS] init_db")
 
         # 2. 模拟入队（构造假图片和假 JSON）
-        tmpdir = tempfile.mkdtemp()
         img_path = os.path.join(tmpdir, "aaabbb_000001-test.jpg")
         json_path = os.path.join(tmpdir, "20260708-000000-aaabbb-test.json")
         # 生成最小合法 PNG（1x1 红色像素），QPixmap 能正确加载
@@ -1787,6 +1928,7 @@ def smoke_test():
         except OSError:
             pass
         DB_PATH = original_db
+        CONFIG_FILE = original_config
 
     if errors:
         print(f"\n[FAIL] {len(errors)} error(s):")

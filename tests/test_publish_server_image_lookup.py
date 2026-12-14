@@ -20,6 +20,7 @@ import publish_server as ps
 @pytest.fixture(autouse=True)
 def _tmp_db(tmp_path, monkeypatch):
     monkeypatch.setattr(ps, "DB_PATH", str(tmp_path / "queue.db"))
+    monkeypatch.setattr(ps, "CONFIG_FILE", str(tmp_path / "config.json"))
     ps.init_db()
     return tmp_path / "queue.db"
 
@@ -184,7 +185,7 @@ def test_add_json_to_queue_enqueues_the_deliverable(tmp_path):
     conn.close()
     assert row[0] == str(deliverable)
     assert row[1] == str(meta)
-    assert row[2] == "pending"
+    assert row[2] == "error"  # Pixiv 投稿默认关闭，新入队条目不留 pending
 
 
 def test_add_json_to_queue_reports_ambiguous_instead_of_guessing(tmp_path):
