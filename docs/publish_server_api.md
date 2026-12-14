@@ -274,6 +274,8 @@ PUT /api/queue/group/{group_id}/status
 
 ## 5.3 分组（多图同稿）说明
 
+**默认不分组**：这是本服务的能力，不是默认行为。除非用户当次明确说「这几张分在一组 / 作为一次投稿一起发 / 同一个作品的多页」，投稿 JSON 不写 `group_id` 也不写 `group_order`，每张图各自单发。同一次生图任务出多张、同一批出图、同一批入队、同一风格同一主题，都不是分组理由。
+
 投稿 JSON 加一个 `group_id` 字段，同一个 `group_id` 的稿件就是**一次投稿的多张图**（pixiv 多页作品、chichipui 多图 Post 等）。
 
 | JSON 字段 | 类型 | 说明 |
@@ -291,6 +293,8 @@ PUT /api/queue/group/{group_id}/status
 3. 传完之后用 `PUT /api/queue/group/{group_id}/status` 一次性收尾（或逐条 `PUT /api/queue/{uuid}/status`）；
 4. 单张稿件（无 `group_id`）的返回结构、占位行为都保持原样，老插件不受影响；
 5. 万一整组卡在 `uploading`（插件中途崩了），在 GUI 里把这几条改回「待上传」，或用 `PUT /api/queue/group/{group_id}/status` 传 `pending` 复位。
+6. 用户没要求分组却被合并了，用 `python tools/ungroup_publish.py --dir data/<日期> [--group <group_id>] [--apply]` 拆开：删 JSON 里的分组字段、清队列的 `group_id`/`group_order`、自动备份队列库（默认只预演）。
+7. 拆错了（或用户本来就要求过分组）用 `python tools/restore_publish_groups.py --from <被拆之前的那份备份库> [--group <group_id>] [--apply]` 还原：队列与投稿 JSON 的分组字段按备份原样写回。
 
 ---
 
