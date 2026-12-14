@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "styles": {
+    "tinkle-style": {
+      "generation_profiles": {
+        "gpt": {
+          "sample": "preset"
+        },
+        "gemini": {
+          "sample": "preset",
+          "text_identity": "brief"
+        },
+        "seedream": {
+          "sample": "preset"
+        },
+        "hybrid": {
+          "sample": "preset"
+        }
+      },
+      "eye_hair": {
+        "source_sha256": "f645bc0b2100ce75d56f56326f7a83868b9e970f07ea090d9e71700fbd678390",
+        "face_eyes": [
+          0.4026146,
+          0.1955402,
+          0.4509561,
+          0.227917
+        ],
+        "hair": [
+          0.2674376,
+          0.1573817,
+          0.3139886,
+          0.2001654
+        ]
+      }
+    },
+    "puracotte-style-v2": {
+      "generation_profiles": {
+        "gpt": {
+          "sample": "preset"
+        },
+        "gemini": {
+          "sample": "preset"
+        },
+        "seedream": {
+          "sample": "preset"
+        },
+        "hybrid": {
+          "sample": "preset"
+        }
+      },
+      "eye_hair": {
+        "source_sha256": "b139d923dc209f3d5774b6a5275b10e012f2859e52d0bddad07300b847589544",
+        "face_eyes": [
+          0.4588679,
+          0.32468,
+          0.5518868,
+          0.3801451
+        ],
+        "hair": [
+          0.420566,
+          0.1453858,
+          0.5427673,
+          0.1914
+        ]
+      }
+    },
+    "shiratamaco-v2-style": {
+      "generation_profiles": {
+        "gpt": {
+          "sample": "preset",
+          "text_identity": "brief"
+        },
+        "gemini": {
+          "sample": "preset"
+        },
+        "seedream": {
+          "sample": "preset"
+        },
+        "hybrid": {
+          "sample": "preset"
+        }
+      },
+      "eye_hair": {
+        "source_sha256": "15bcb19c8bd5991e4b2904f0fd27a84e75014e84bd719beb494ce6e0b73c1fae",
+        "face_eyes": [
+          0.5346618,
+          0.2567839,
+          0.6270487,
+          0.3281684
+        ],
+        "hair": [
+          0.4241597,
+          0.169237,
+          0.5111122,
+          0.2540902
+        ]
+      }
+    },
+    "sakura-shiori-crystal": {
+      "generation_profiles": {
+        "gpt": {
+          "sample": "preset"
+        },
+        "gemini": {
+          "sample": "preset"
+        },
+        "seedream": {
+          "sample": "preset"
+        },
+        "hybrid": {
+          "sample": "preset"
+        }
+      },
+      "eye_hair": {
+        "source_sha256": "a32968e42a0e47755e5625344fc61495d994c3dda30a52d28e6ddac090b64eda",
+        "face_eyes": [
+          0.5613586,
+          0.2023017,
+          0.6319628,
+          0.2446202
+        ],
+        "hair": [
+          0.4964028,
+          0.1551742,
+          0.5585345,
+          0.196531
+        ]
+      }
+    }
+  }
+}

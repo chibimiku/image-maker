@@ -670,7 +670,8 @@ class CharDesignWidget(QWidget):
         except Exception:  # noqa: BLE001
             _api_type = ""
         style_instructions, post_instructions, style_ref_paths = build_ref_gen_params(
-            styles_data, selected_style_name, active_mode, api_type=_api_type
+            styles_data, selected_style_name, active_mode, api_type=_api_type,
+            content_paths=[*required_imgs, *self.img_others.image_paths]
         )
         custom_prefix_prompt = self.custom_prefix_prompt.toPlainText().strip()
         custom_suffix_prompt = self.custom_suffix_prompt.toPlainText().strip()

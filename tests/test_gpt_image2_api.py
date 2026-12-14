@@ -401,7 +401,11 @@ def tab(qapp, tmp_path, monkeypatch):
     # Checkbox signal tests must not persist into the production repaint recipe.
     monkeypatch.setattr(gpt_image2_tab, "save_repaint_config", lambda conf: None)
     monkeypatch.setattr(gpt_image2_tab, "GptImage2Worker", _FakeWorker)
-    return GptImage2Widget()
+    widget = GptImage2Widget()
+    # These numbering tests require a single style image, independent of local library updates.
+    # The detail and sampling tests below explicitly enable their own hash-bound regions.
+    widget._styles_data["tid"] = dict(widget._styles_data["tid"], reference_details_enabled=False)
+    return widget
 
 
 def test_tab_has_two_sites_with_per_site_sizes(tab):
@@ -1803,6 +1807,29 @@ def test_running_character_reference_and_style_have_matching_ui_and_request(tab,
     api_backend._post_images_edits_request("https://example.invalid/edits", "test-key",
                                           {}, request["image_paths"], 30)
     assert captured == [Path(path).name for path in request["image_paths"]]
+
+
+def test_auto_and_manual_style_sampling_keep_request_and_guide_in_sync(tab, tmp_path):
+    from PIL import Image
+    from utils.style_reference import file_hash
+    ref = tmp_path / "full.png"
+    Image.new("RGB", (256, 256), "purple").save(ref)
+    digest = file_hash(ref)
+    tab._styles_data["tid"].update(
+        ref_image=str(ref), reference_details_enabled=True,
+        reference_detail_crops=[dict(role="face_eyes", box=[0, 0, .9, .9], source_sha256=digest)],
+        eye_hair=dict(face_eyes=[0, 0, .5, .5], hair=[.5, .5, 1, 1], source_sha256=digest),
+        generation_profiles={"gpt": {"sample": "eye_hair"}})
+    tab.style_combo.setCurrentText("tid")
+    tab.prompt_edit.setPlainText("A watchmaker.")
+    for sample, count in [("auto", 3), ("full", 1), ("preset", 2), ("gray_eye_hair", 3)]:
+        tab.style_sample.setCurrentIndex(tab.style_sample.findData(sample))
+        request = tab.build_request()[1]
+        assert len(request["image_paths"]) == count
+        assert f"图{count} = 系统画风图" in tab.reference_guide_label.text()
+        assert tab._prepared_style["requested"] == sample
+        assert tab._prepared_style["task"] == "text"
+        assert "style_record" not in request
 
 
 def test_style_detail_references_match_ui_numbers_and_actual_request(tab, tmp_path):

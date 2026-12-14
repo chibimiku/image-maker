@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT))
 from modules.others import official_image_api as official
 from modules.others import seedream_gemini as hybrid
 from utils.styles import enabled_style_names, load_styles_file
+from utils.style_reference import STYLE_SAMPLES
 
 
 def _log(message):
@@ -22,6 +23,7 @@ def _hybrid_result(args, styles):
         ROOT / "conf/config.json", args.prompt, args.image, styles, args.style,
         seedream_size=args.size, watermark=args.watermark, gemini_model=args.gemini_model,
         gemini_resolution=args.gemini_resolution, skip_seedream=bool(args.seedream_image), dry_run=args.dry_run,
+        style_sample=args.style_sample,
     )
     if args.seedream_image:
         hybrid.inspect_head_box(args.seedream_image, args.head_box)
@@ -39,6 +41,8 @@ def _hybrid_result(args, styles):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Seedream 官方接口生图与整图编辑")
     parser.add_argument("--style", default="", help="已启用的画风预设名")
+    parser.add_argument("--style-sample", choices=STYLE_SAMPLES, default="auto",
+                        help="默认自动推荐，可指定取样。Seedream 眼发局部用灰度，混合模式只调整 Gemini 阶段")
     parser.add_argument("--list-styles", action="store_true", help="列出 App 中已启用的画风")
     parser.add_argument("--prompt", help="本次场景或整图编辑要求")
     parser.add_argument("--image", action="append", default=[], help="素材图，可重复；编辑时第一张是完整底图")
@@ -74,13 +78,19 @@ def main(argv=None):
         if args.size:
             settings["size"] = args.size
         settings["watermark"] = args.watermark
-        prompt, images = official.prepare_official_prompt(provider, args.prompt, args.image, styles, args.style)
+        prompt, images = official.prepare_official_prompt(provider, args.prompt, args.image, styles, args.style,
+                                                         style_sample=args.style_sample)
+        from utils.style_generation import save_style_records, seedream_record
+        record = seedream_record(styles, args.style, args.style_sample, images, len(args.image), prompt, settings)
         if args.dry_run:
             payload = official._seedream_payload(settings, prompt, images)
             result = {name: payload[name] for name in ("model", "size", "watermark", "prompt")}
             result.update(style=args.style, reference_images=images)
+            if record:
+                result["style_record"] = record
         else:
             saved = official.generate_official_image(provider, settings, prompt, images, log=_log)
+            save_style_records(saved, record)
             result = {"style": args.style, "reference_images": images,
                       "saved_files": [str(Path(path).resolve()) for path in saved]}
     except (OSError, ValueError) as exc:

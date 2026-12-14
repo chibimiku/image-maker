@@ -389,7 +389,8 @@ def assemble_style_instructions(mode, style_text, has_ref_image, prompt_compress
     return (gpt_text or style_text), ""
 
 
-def build_ref_gen_params(styles, style_name, mode, api_type=""):
+def build_ref_gen_params(styles, style_name, mode, api_type="", *, style_sample="auto",
+                         task="text", style_context=None, content_paths=()):
     """统一组装「风格参考图」生图参数。
 
     返回 (head_instructions, post_instructions, ref_image_paths)：
@@ -399,6 +400,13 @@ def build_ref_gen_params(styles, style_name, mode, api_type=""):
     参考图无效（未配置或文件不存在）或模式为关闭时，返回 (样式原文, "", [])。
     `api_type` 是 gpt-image 通道时优先使用入口里的 `prompt_gpt` 短版（见 utils/style_gpt.py）。
     """
+    from utils.style_generation import content_rule, plan_style
+    if content_paths and task == "text":
+        task = "material"
+    channel = "gpt" if _is_gpt_image_api(api_type) else "gemini"
+    styles, plan = plan_style(styles, style_name, channel,
+                              "preset" if mode == MODE_OFF else style_sample, task)
+    style_sample = plan["sample"]
     entry = normalize_style_entry((styles or {}).get(style_name))
     motif = style_motif_prompt(styles or {}, style_name)
     proportion = proportion_prompt_from_clauses(entry["proportion_clauses"])
@@ -415,6 +423,8 @@ def build_ref_gen_params(styles, style_name, mode, api_type=""):
     has_ref = ref_image_valid(entry["ref_image"])
     if not has_ref:
         mode = MODE_OFF
+    if style_context is not None:
+        style_context.update(plan=dict(plan, reference_mode=mode), entry=(styles or {}).get(style_name))
     head, post = assemble_style_instructions(
         mode, style_text, has_ref, compressed, prompt_gpt
     )
@@ -424,19 +434,33 @@ def build_ref_gen_params(styles, style_name, mode, api_type=""):
         post = render_prompt_file(profile["post_file"]).strip()
     ref_paths = [entry["ref_image"]] if (has_ref and mode != MODE_OFF) else []
     if ref_paths:
-        from utils.style_reference import detail_reference_paths, reference_role_prompt
-        details = detail_reference_paths(entry, entry["ref_image"])
-        if details:
-            ref_paths.extend(d["path"] for d in details)
+        from utils.style_reference import sampled_details, reference_role_prompt, sample_roles
+        primary = len(content_paths) + 1
+        details = sampled_details(entry, entry["ref_image"], style_sample)
+        ref_paths.extend(d["path"] for d in details)
+        if style_sample not in ("preset", "eye_hair"):
+            roles = sample_roles(primary, details, primary + 1)
+            if mode == MODE_PRIORITY and not profile:
+                from utils.seedream_style import style_tonal_guide
+                notes = prompt_gpt or compressed or style_text
+                head = "\n\n".join(filter(None, (roles, notes, style_tonal_guide(styles, style_name),
+                                                "Requested scene:")))
+                post = ("Paint the scene described above as one illustration. Preserve its framing, "
+                        f"physical contacts and gaze. Carry Image {primary}'s brushwork into the background.")
+            else:
+                head = roles + "\n\n" + head
+        elif details or content_paths:
             # The legacy postamble says 'image immediately above'. With multiple
             # references use an explicit map instead of accidentally promoting a crop.
-            role_map = reference_role_prompt(ref_paths, primary_index=1, details=details)
+            role_map = reference_role_prompt([*content_paths, *ref_paths], len(content_paths), primary, details)
             post = (role_map if post == REF_PRIORITY_POSTAMBLE else
                     "\n\n".join(v for v in (post, role_map) if v))
     # 画风自带的**材质/表面条款**（`gemini_surface_clauses`，目前只有 satou_kuuki-style-v2 配了皮革光泽）
     # 在这里就拼进 `post`：它必须落在**参考图之后**（图前会去和图争权威），而这个函数的
     # `post` 正是"所有参考图之后的执行要求"那一段。放在这里而不是新加返回值，是因为
     # `build_ref_gen_params` 有 20 多处调用方按 3 个值解包，加返回值会全线炸。
+    if content_paths and content_rule(plan):
+        post = "\n\n".join(filter(None, (post, content_rule(plan))))
     surface = surface_block_from_clauses(entry.get("gemini_surface_clauses"))
     if surface:
         post = "\n\n".join(v for v in (str(post or "").strip(), surface) if v)

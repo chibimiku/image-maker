@@ -23,17 +23,20 @@ def _analysis_size(size, aspect_ratio):
     return f"{width * step}x{height * step}"
 
 
-def prepare_analysis_generation(channel, config_path, prompt, styles, style, aspect_ratio):
+def prepare_analysis_generation(channel, config_path, prompt, styles, style, aspect_ratio, *, style_sample="auto"):
     settings = official.load_official_settings(official.SEEDREAM, config_path, resolve_key=True)
     size = _analysis_size(settings["size"], aspect_ratio)
     style = "" if style == "默认(无附加)" else style
     if channel == hybrid.MODE:
-        return hybrid.prepare(config_path, prompt, [], styles, style, seedream_size=size)
+        return hybrid.prepare(config_path, prompt, [], styles, style, seedream_size=size, style_sample=style_sample)
     if not settings.get("api_key"):
         raise ValueError("请在「设置 → 官方接口 → Seedream」配置密钥。")
-    prompt, images = official.prepare_official_prompt(official.SEEDREAM, prompt, [], styles, style)
+    prompt, images = official.prepare_official_prompt(official.SEEDREAM, prompt, [], styles, style,
+                                                      style_sample=style_sample)
     settings["size"] = size
-    return {"seedream": {"settings": settings, "prompt": prompt, "images": images}}
+    from utils.style_generation import seedream_record
+    record = seedream_record(styles, style, style_sample, images, 0, prompt, settings)
+    return {"seedream": {"settings": settings, "prompt": prompt, "images": images, "style_record": record}}
 
 
 class AnalysisOfficialImageWorker(QThread):
@@ -83,6 +86,10 @@ class AnalysisOfficialImageWorker(QThread):
             if not self.isInterruptionRequested():
                 result = promote_candidate(first, self.publish_dir, self.publish_name, self.log_signal.emit)
                 files = [result] if result else []
+                from utils.style_generation import save_style_records
+                record = (self.plan.get("output_style_record") if "gemini" in self.plan
+                          else self.plan["seedream"].get("style_record"))
+                save_style_records(files, record)
         except Exception as exc:
             if not self.isInterruptionRequested():
                 self.last_error = str(exc)

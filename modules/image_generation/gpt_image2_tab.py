@@ -440,6 +440,8 @@ class GptImage2Worker(QThread):
             record_wardrobe_outputs(saved, self.wardrobe_spec, params.get("prompt", ""))
             from utils.theme_color import record_outputs
             record_outputs(self.color_record, saved)
+            from utils.style_generation import save_style_records
+            save_style_records(saved, getattr(self, "style_record", None))
             if saved:
                 self.log.emit(f"[后端] 成功返回 {len(saved)} 张，耗时 {elapsed:.1f}s")
             else:
@@ -976,16 +978,23 @@ class GptImage2Widget(QWidget):
         style_row = QHBoxLayout()
         style_row.addWidget(QLabel("画风:"))
         self.style_combo = QComboBox()
-        self.style_combo.setMinimumWidth(220)
+        self.style_combo.setMinimumWidth(190)
         self.style_combo.setToolTip(
             "选择画风后：提示词自动带上该画风的「gpt-image 专用短版说明」(prompt_gpt)，\n"
             "生图时还会带上渲染条款和已启用的装饰母题。\n"
-            "你插入的图按缩略图顺序编号为图1～图N；系统画风图自动作为图N+1提交，\n"
+            "你插入的图按缩略图顺序编号为图1～图N；画风局部排在素材后，系统画风全图最后提交，\n"
             "同时在提示词里写明两者的职责分工——避免把画风参考图的角色/服装/构图搬进来。\n"
             "要改画风说明就编辑 conf/config-styles.json 的 prompt_gpt 字段（或跑 tools/convert_styles_gpt.py）。"
         )
         self.style_combo.currentIndexChanged.connect(self._on_style_changed)
         style_row.addWidget(self.style_combo)
+        from utils.style_ref_widget import StyleSampleCombo
+        self.style_sample = StyleSampleCombo(self)
+        self.style_sample.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.style_sample.setMinimumContentsLength(9)
+        self.style_sample.currentIndexChanged.connect(lambda: self._refresh_reference_guide())
+        self.style_sample.currentIndexChanged.connect(self._refresh_budget)
+        style_row.addWidget(self.style_sample)
         from utils.wardrobe_widget import WardrobeSelector
         self.wardrobe_selector = WardrobeSelector(self)
         style_row.addWidget(self.wardrobe_selector)
@@ -1829,11 +1838,14 @@ class GptImage2Widget(QWidget):
         self.prompt_edit.setTextCursor(saved_cursor)
 
     def _style_detail_references(self):
-        from utils.style_reference import detail_reference_paths
+        from utils.style_reference import sampled_details
+        from utils.style_generation import plan_style
         _text, reference = self.current_style_block()
-        entry = getattr(self, "_styles_data", {}).get(self.current_style_name())
+        name = self.current_style_name()
         try:
-            details = detail_reference_paths(entry, reference) if reference else []
+            sample = self.style_sample.currentData() if hasattr(self, "style_sample") else "auto"
+            styles, plan = plan_style(getattr(self, "_styles_data", {}), name, "gpt", sample)
+            details = sampled_details(styles.get(name), reference, plan["sample"]) if reference else []
             self._style_detail_error = ""
             return details
         except (OSError, ValueError) as exc:
@@ -1849,6 +1861,10 @@ class GptImage2Widget(QWidget):
         paths = self.image_paths if hasattr(self, "image_grid") else []
         count = len(paths)
         _style_text, style_ref = self.current_style_block()
+        if hasattr(self, "style_sample"):
+            name = self.current_style_name()
+            self.style_sample.set_style_options(name, self._styles_data.get(name))
+            self.style_sample.setEnabled(bool(style_ref) and not repaint)
         details = self._style_detail_references() if not repaint else []
         style_index = count + len(details) + 1
         order = [("content", os.path.normcase(os.path.abspath(path))) for path in paths]
@@ -1962,6 +1978,10 @@ class GptImage2Widget(QWidget):
         style_name = self.current_style_name()
         style_text, style_ref = self.current_style_block()
         content_images = list(self.image_paths)
+        from utils.style_generation import content_rule, plan_style, style_record
+        task = "edit" if mode_text == MODE_EDIT else ("material" if content_images else "text")
+        sample = self.style_sample.currentData() if hasattr(self, "style_sample") else "auto"
+        styles, plan = plan_style(self._styles_data, style_name, "gpt", sample, task)
         if len(content_images) + bool(style_ref) > GPT_IMAGE2_MAX_REFERENCE_IMAGES:
             raise ValueError("素材图与系统画风图合计最多16张；请移除一张素材图或取消画风，避免画风图被截掉。")
         missing = [path for path in content_images if not os.path.isfile(path)]
@@ -1980,7 +2000,7 @@ class GptImage2Widget(QWidget):
         if mode_text == MODE_GENERATE:
             from utils.style_gpt import gpt_generation_style_blocks
             style_text, rendering = gpt_generation_style_blocks(
-                self._styles_data, style_name, style_text, custom_palette=bool(color.get("profile")))
+                styles, style_name, style_text, custom_palette=bool(color.get("profile")))
         prompt = compose_style_prompt(style_text, raw_prompt,
                                       style_ref_attached=bool(style_ref),
                                       content_image_count=len(content_images))
@@ -1998,8 +2018,12 @@ class GptImage2Widget(QWidget):
         image_paths = ordered_reference_images(content_images, style_ref, style_ref_attached=bool(style_ref))
         from utils.style_reference import append_gpt_style_details
         prompt, image_paths = append_gpt_style_details(
-            prompt, image_paths, self._styles_data.get(style_name),
-            style_ref, len(content_images))
+            prompt, image_paths, styles.get(style_name),
+            style_ref, len(content_images), sample=plan["sample"])
+        if content_rule(plan):
+            prompt += "\n\n" + content_rule(plan)
+        self._prepared_style = style_record(plan, styles.get(style_name), image_paths, len(content_images),
+                                            prompt=prompt, model=model)
         # 按最终附件（含自动追加的画风图）选接口，避免 generate 强制把图片发到
         # generations 的非标准 image 字段，再因上游不支持而回退重发。
         mode = "edit" if mode_text == MODE_EDIT or image_paths else "generate"
@@ -2187,6 +2211,7 @@ class GptImage2Widget(QWidget):
         if self._prepared_wardrobe:
             color_kwargs["wardrobe_spec"] = self._prepared_wardrobe
         self._worker = GptImage2Worker(backend, params, self, repaint_params=repaint_params, **color_kwargs)
+        self._worker.style_record = getattr(self, "_prepared_style", {})
         self._worker.log.connect(self._append_log)
         if color_record:
             self._worker.done.connect(lambda paths: self._on_theme_done(paths, True))

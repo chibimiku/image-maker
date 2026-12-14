@@ -9,6 +9,41 @@ from PIL import Image, ImageOps
 from utils.prompt_loader import render_prompt_file
 
 
+STYLE_SAMPLES = {"auto": "自动推荐", "preset": "沿用预设", "full": "仅画风全图", "gray": "全图＋灰度局部",
+                 "eye_hair": "全图＋单眼与发束", "gray_eye_hair": "全图＋灰度单眼与发束"}
+
+
+def sampled_details(entry, reference, sample):
+    if sample not in STYLE_SAMPLES or sample == "auto":
+        raise ValueError(f"未知的画风取样方式：{sample}")
+    if sample == "full":
+        return []
+    roles = ("face_eyes", "hair") if sample in ("gray", "gray_eye_hair") else ()
+    return detail_reference_paths(entry, reference, grayscale_roles=roles)
+
+
+def sample_roles(full_index, details, first_detail):
+    """Use actual attachment numbers, including any preceding user assets."""
+    lines = [
+        f"Image {full_index} supplies the painting method across the entire scene. "
+        "Match its line weight changes, hard and lost edges, distribution of dark and light masses, "
+        "shadow chroma and relative highlight sizes within the requested local colours."
+    ]
+    treatments = {
+        "face_eyes": "grayscale study of lid taper, iris value layers, catchlight spacing and facial simplification",
+        "hair": "grayscale study of lock grouping, stroke taper and highlight breaks",
+        "material": "study of surface texture, fold edges and reflections",
+    }
+    for index, detail in enumerate(details, first_detail):
+        lines.append(f"Image {index} is a {treatments[detail['role']]} from Image {full_index}.")
+    lines.append(
+        "Use the brief for pose, head angle, gaze, visible eyes, expression, accessories and contact points. "
+        "Redraw the marks in that perspective, even in profile. Leave the sample's characters, ornaments "
+        "and composition out of the new scene."
+    )
+    return "\n".join(lines)
+
+
 def file_hash(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -111,9 +146,9 @@ def style_face_quality_boost(styles, name, mode, api_type=""):
     return mode == "off" or not ref_image_valid(entry["ref_image"])
 
 
-def append_gpt_style_details(prompt, paths, entry, reference, content_count=0):
-    details = detail_reference_paths(entry, reference) if reference else []
-    if not details:
+def append_gpt_style_details(prompt, paths, entry, reference, content_count=0, *, sample="preset"):
+    details = sampled_details(entry, reference, sample) if reference else []
+    if not details and (not reference or sample == "preset"):
         return prompt, paths
     # Keep the original full style image last, as existing GPT authority text says.
     result = list(paths[:-1]) + [d["path"] for d in details] + [paths[-1]]
@@ -122,6 +157,11 @@ def append_gpt_style_details(prompt, paths, entry, reference, content_count=0):
     if content_count:
         from utils.styles import build_content_style_image_roles
         prompt = prompt.replace(build_content_style_image_roles(content_count), "").strip()
+    if sample not in ("preset", "eye_hair"):
+        roles = [f"Image {i} is a content reference as assigned in the brief."
+                 for i in range(1, content_count + 1)]
+        roles.append(sample_roles(len(result), details, content_count + 1))
+        return "\n".join(roles) + "\n\n" + prompt, result
     prompt += "\n\n" + reference_role_prompt(result, content_count, len(result), details)
     return prompt, result
 

@@ -872,6 +872,9 @@ def main():
     ap = argparse.ArgumentParser(description="分析产物 → gpt-image-2 → 工序（无头）")
     ap.add_argument("--json", required=True, help="分析产物 JSON（或同目录的 -prompts.txt 不必传）")
     ap.add_argument("--style", default="", help="画风名（config-styles.json 的键）")
+    from utils.style_reference import STYLE_SAMPLES
+    ap.add_argument("--style-sample", choices=STYLE_SAMPLES, default="auto",
+                    help="画风取样，默认按模型与预设自动选择")
     from utils.wardrobe import wardrobe_presets, build_wardrobe_spec, POLICIES
     ap.add_argument("--wardrobe", default=None, choices=["off", *wardrobe_presets()],
                     help="独立衣装预设；未指定时沿用分析任务快照，off=沿用原衣装")
@@ -1029,7 +1032,7 @@ def main():
     # 内容锚沿用分析产物里的 gpt 字段（GUI 那条链用与 Gemini 同源的分析描述）。
     payload = build_first_pass_request(styles, args.style, result, tier="short",
                                        content_text=str(result.get(args.content_field) or ""),
-                                       prompt_recipe=args.prompt_recipe,
+                                       prompt_recipe=args.prompt_recipe, style_sample=args.style_sample,
                                        content_image_path=content_ref, size=size,
                                        wardrobe=(dict(result.get("generation_wardrobe") or {}) if args.wardrobe is None
                                                  else build_wardrobe_spec("" if args.wardrobe == "off" else args.wardrobe,
@@ -1123,6 +1126,9 @@ def main():
     output_dir = os.path.abspath(args.output_dir) if args.output_dir else None
     if output_dir:
         os.makedirs(output_dir, exist_ok=True)
+    if payload.get("style_record"):
+        from utils.style_generation import prompt_digest
+        payload["style_record"].update(model=args.model or "", prompt_sha256=prompt_digest(payload["prompt"]))
     manifest = {"analysis_json": os.path.abspath(args.json), "content_field": args.content_field,
                 "source": source, "style": args.style, "request": payload,
                 "size": size, "quality": args.quality, "mode": args.first_pass_mode,
@@ -1215,6 +1221,8 @@ def main():
             args.quality_refine = bool(payload.get("safe_style_restore"))
             manifest["firmware"] = args.firmware
             manifest["repaint_style_ref"] = repaint_style_ref
+        from utils.style_generation import save_style_records
+        save_style_records(saved, payload.get("style_record"))
         base_path = saved[0]
         print(f"      首图: {os.path.relpath(base_path, BASE)}  {_metrics(base_path)}")
 

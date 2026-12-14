@@ -775,7 +775,7 @@ class SingleGenDebugWidget(QWidget):
         effective_styles[style_name] = effective_entry
         try:
             instructions, post_instructions, ref_paths = build_ref_gen_params(
-                effective_styles, style_name, mode, api_type=api_type)
+                effective_styles, style_name, mode, api_type=api_type, content_paths=self.attach_image_paths)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "画风参考", str(exc))
             return

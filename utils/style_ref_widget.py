@@ -27,6 +27,28 @@ CONFIG_IMAGE_FILE = os.path.join(PROJECT_ROOT, "conf", "config.json")
 STYLE_REF_MODE_KEY = "style_ref_mode"
 
 
+class StyleSampleCombo(QComboBox):
+    """Per-run comparison. Never change saved preset definitions."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        from utils.style_reference import STYLE_SAMPLES
+        self.setAccessibleName("画风取样")
+        for key, label in STYLE_SAMPLES.items():
+            self.addItem(label, key)
+        self.setToolTip("自动推荐按模型与画风选取，沿用预设可退回原方案。单眼与发束需要已标注的预设。"
+                        "仅画风全图可减少参考脸朝向的影响。灰度局部只使用已启用的脸眼、头发选区，材质保留彩色。"
+                        "纯文字预设仍按原设置。混合通道只调整第二步，会把预设全图发给 Gemini。")
+
+    def set_style_options(self, name, entry):
+        from utils.style_generation import supports_eye_hair
+        enabled = supports_eye_hair(name, entry)
+        for code in ("eye_hair", "gray_eye_hair"):
+            self.model().item(self.findData(code)).setEnabled(enabled)
+        if not enabled and self.currentData() in ("eye_hair", "gray_eye_hair"):
+            self.setCurrentIndex(self.findData("auto"))
+
+
 def load_saved_style_ref_mode(config_file=CONFIG_IMAGE_FILE):
     """从配置文件读取用户上次选择的模式；缺失或非法时返回关闭。"""
     try:

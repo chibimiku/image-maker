@@ -298,6 +298,35 @@ def test_dry_run_sunburst_max_keeps_quality_and_routes_by_style_image(cli, confi
     assert "/images/edits" in out and '"quality": "max"' in out
 
 
+@pytest.mark.parametrize("mode,with_material,task", [
+    ("generate", False, "text"), ("generate", True, "material"), ("edit", True, "edit")])
+def test_style_record_matches_backend_inputs(cli, config_path, tmp_path, monkeypatch, mode, with_material, task):
+    from PIL import Image
+    source = tmp_path / "user.png"
+    ref = tmp_path / "style.png"
+    output = tmp_path / "return.png"
+    Image.new("RGB", (128, 128), "teal").save(ref)
+    Image.new("RGB", (128, 128), "black").save(source)
+    config = tmp_path / "styles.json"
+    config.write_text(json.dumps({"ink": {"ref_image": str(ref), "prompt_gpt": "Edges: wash"}}))
+    seen = []
+    def fake(args, site, api_type, prompt, size):
+        seen.extend(args.image)
+        output.write_bytes(TINY_PNG)
+        assert ("complete base image" in prompt) == (mode == "edit")
+        return [str(output)]
+    monkeypatch.setattr(cli, "_run_one", fake)
+    args = ["--config", config_path, "--styles-file", str(config), "--style", "ink",
+            "--prompt", "new shirt", "--mode", mode]
+    if with_material:
+        args.extend(["--image", str(source)])
+    assert cli.main(args) == cli.EXIT_OK
+    rec = json.loads(Path(str(output) + ".style.json").read_text(encoding="utf8"))
+    assert rec["task"] == task and rec["channel"] == "gpt"
+    assert [row["path"] for row in rec["references"]] == seen
+    assert rec["references"][-1]["role"] == "style_full"
+
+
 def test_app_settings_style_routing_and_batch_reference_order(cli, config_path, tmp_path):
     import hashlib
     from PIL import Image

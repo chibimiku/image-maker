@@ -31,6 +31,66 @@ def test_crop_is_exact_and_repairs_corrupt_cache(tmp_path):
     assert path.read_bytes() == expected
 
 
+@pytest.mark.parametrize("sample", ["full", "gray"])
+def test_sample_order_is_channel_specific_and_leaves_preset_intact(tmp_path, sample):
+    from utils.analysis_gen import build_first_pass_request
+    from utils.seedream_style import build_seedream_style_request
+    style = entry(tmp_path)
+    original = copy.deepcopy(style)
+    styles = {"tinkle-style": style}
+    ref = style["ref_image"]
+    subject = tmp_path / "subject.png"
+    Image.new("RGB", (128, 128), "green").save(subject)
+    head, post, paths = build_ref_gen_params(styles, "tinkle-style", "priority", style_sample=sample)
+    assert paths[0] == ref and "Image 1 supplies" in head
+    assert "Light and dark" in head and "physical contacts" in post
+    gpt = build_first_pass_request(styles, "tinkle-style", {}, content_text="right profile",
+                                   content_image_path=str(subject), style_sample=sample)
+    _, seed = build_seedream_style_request(styles, "tinkle-style", "right profile", [str(subject)],
+                                           style_sample=sample)
+    assert gpt["image_paths"] == seed == [str(subject), *paths[1:], ref]
+    assert f"Image {len(seed)} supplies" in gpt["prompt"]
+    prompt, images = build_seedream_style_request(styles, "tinkle-style", "right profile", [],
+                                                 style_sample=sample)
+    assert images == seed[1:] and f"Image {len(images)} supplies" in prompt
+    assert "right profile" in prompt and "Light and dark" in prompt and "Eye painting" in prompt
+    assert "painting canvas reference" not in prompt
+    if sample == "gray":
+        assert "Image 2 is a grayscale study" in head
+        with Image.open(paths[1]) as crop:
+            assert len(set(crop.getpixel((0, 0)))) == 1
+    else:
+        assert paths == [ref] and gpt["reference_detail_crops"] == []
+    assert style == original
+    assert build_ref_gen_params(styles, "tinkle-style", "off", style_sample=sample)[2] == []
+
+
+def test_hybrid_samples_only_change_stage_two(tmp_path, monkeypatch):
+    from modules.others import seedream_gemini as hybrid
+    monkeypatch.setattr(hybrid.official.api, "get_api_config", lambda **kw: {})
+    styles = {"ink": entry(tmp_path)}
+    ref = styles["ink"]["ref_image"]
+    material = tmp_path / "material.png"
+    Image.new("RGB", (80, 90), "blue").save(material)
+
+    def prepare(sample):
+        return hybrid.prepare(tmp_path / "config.json", "Use Image 1 for the coat.", [str(material)],
+                              styles, "ink", style_sample=sample, dry_run=True)
+
+    preset, full, gray = map(prepare, ("preset", "full", "gray"))
+    assert preset["seedream"] == full["seedream"] == gray["seedream"]
+    assert full["references"] == [str(material), ref]
+    assert gray["references"] == [str(material), ref, preset["references"][1]]
+    assert "Image 2 supplies" in gray["prompt"] and "Image 3 is a grayscale" in gray["prompt"]
+    assert "Image 4 is the cropped Seedream head" in gray["prompt"]
+    assert "Image 3 is the cropped Seedream head" in full["prompt"]
+    styles["ink"]["seedream_generation"] = {"style_images_enabled": False}
+    for sample in ("full", "gray"):
+        plan = prepare(sample)
+        assert plan["seedream"]["images"] == plan["references"] == [str(material)]
+        assert "Image 2 is a cropped Seedream head" in plan["prompt"]
+
+
 @pytest.mark.parametrize("recipe", ["legacy", "reference"])
 def test_first_pass_preserves_reference_roles_and_separate_rendering(tmp_path, recipe):
     from utils.analysis_gen import build_first_pass_request

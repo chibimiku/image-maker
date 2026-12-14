@@ -79,6 +79,8 @@ class _FakeGptWorker:
 
 @pytest.fixture()
 def analyzer(qapp, monkeypatch, tmp_path):
+    from PIL import Image
+    Image.new("RGB", (100, 144), "purple").save(tmp_path / "tid.png")
     from utils import gpt_workflow_settings
     from modules.others import api_backend
     # Legacy recipe coverage is opt-in; the new direct mode has separate tests.
@@ -94,7 +96,7 @@ def analyzer(qapp, monkeypatch, tmp_path):
         config_getter_func=lambda: {"base_url": "http://x", "api_key": "k", "model": "m"},
         img_config_getter_func=lambda: classic,
         styles_getter_func=lambda: {"tid": {"prompt": "FULL", "prompt_gpt": "Palette: pale",
-                                            "ref_image": os.path.join(BASE, "data", "style-ref", "tid.png")}},
+                                            "ref_image": str(tmp_path / "tid.png")}},
         save_img_cfg_callback=lambda *a, **k: None,
         ar_policy_getter_func=lambda: {"override_second": "", "policy": "keep"},
         nsfw_default_getter_func=lambda: False,
@@ -382,7 +384,7 @@ def test_gpt_channel_falls_back_to_analysis_json_description(analyzer, tmp_path)
 def test_gpt_channel_honors_style_source_only_repaint(analyzer, tmp_path):
     styles = {"wardrobe": {
         "prompt_gpt": "Palette: ivory",
-        "ref_image": os.path.join(BASE, "data", "style-ref", "tid.png"),
+        "ref_image": str(tmp_path / "tid.png"),
         "repaint_reference_mode": "none",
     }}
     payload, kwargs = _first_pass_payload(analyzer, tmp_path, styles, "wardrobe")
@@ -393,7 +395,7 @@ def test_gpt_channel_honors_style_source_only_repaint(analyzer, tmp_path):
 def test_gpt_channel_style_can_skip_repaint(analyzer, tmp_path):
     styles = {"wardrobe": {
         "prompt_gpt": "Palette: ivory",
-        "ref_image": os.path.join(BASE, "data", "style-ref", "tid.png"),
+        "ref_image": str(tmp_path / "tid.png"),
         "skip_repaint": True,
     }}
     payload, kwargs = _first_pass_payload(analyzer, tmp_path, styles, "wardrobe")
@@ -435,6 +437,32 @@ def _first_pass_payload(analyzer, tmp_path, styles, style_name):
     return _FakeGptWorker.last["request_payload"], _FakeGptWorker.last
 
 
+@pytest.mark.parametrize("channel", ["gemini", "gpt-image"])
+def test_sample_choice_reaches_worker(analyzer, tmp_path, monkeypatch, channel):
+    from utils.style_reference import file_hash
+    ref = str(tmp_path / "tid.png")
+    styles = {"tid": {"ref_image": ref, "prompt_gpt": "Palette: pale", "reference_details_enabled": True,
+                      "reference_detail_crops": [{"role": "face_eyes", "box": [0, 0, .8, .5],
+                                                  "source_sha256": file_hash(ref)}]}}
+    analyzer.get_styles = lambda: styles
+    analyzer.style_sample.setCurrentIndex(analyzer.style_sample.findData("gray"))
+    if channel == "gpt-image":
+        payload, _ = _first_pass_payload(analyzer, tmp_path, styles, "tid")
+        assert payload["image_paths"][1] == ref
+        assert "Image 1 is a grayscale study" in payload["prompt"]
+        return
+    monkeypatch.setattr(sa, "ImageGenWorkerThread", _FakeGptWorker)
+    analyzer.get_img_config = lambda: ("https://example.invalid", "stub", "gemini-nano-banana-3", "aigc2d")
+    analyzer.gen_channel_gemini.setChecked(True)
+    analyzer.style_ref_mode_combo.set_mode("priority")
+    assert analyzer.trigger_image_generation("refined", prompt_bundle={
+        "task_hash": "aabbccdd", "style_name": "tid", "refined_prompt": "A courier in profile."})
+    worker = _FakeGptWorker.last
+    assert worker["image_paths"][0] == ref and len(worker["image_paths"]) == 2
+    assert "Image 2 is a grayscale study" in worker["instructions"]
+    assert "A courier" in worker["prompt"] and "A courier" not in worker["post_instructions"]
+
+
 def test_gpt_first_pass_includes_derived_render_clauses(analyzer, tmp_path):
     """没有手写 repaint_clauses 的画风：首图也必须带 RENDERING LANGUAGE 段（按 prompt_gpt 派生）。
 
@@ -442,7 +470,7 @@ def test_gpt_first_pass_includes_derived_render_clauses(analyzer, tmp_path):
     `build_gpt_image_request`，于是 GUI 首图永远比 CLI 少一截渲染语言约束。
     """
     styles = {"tid": {"prompt": "FULL", "prompt_gpt": "Palette: pale\nLighting: soft key",
-                      "ref_image": os.path.join(BASE, "data", "style-ref", "tid.png")}}
+                      "ref_image": str(tmp_path / "tid.png")}}
     payload, kwargs = _first_pass_payload(analyzer, tmp_path, styles, "tid")
     assert "RENDERING LANGUAGE (follow exactly):" in payload["prompt"]
     assert payload["clauses_source"] == "derived"
@@ -459,7 +487,7 @@ def test_gpt_first_pass_prefers_handwritten_clauses(analyzer, tmp_path):
     written = ["Use clean tapered linework with dark navy-blue contours.",
                "Keep deep blue-violet anchors so the image never becomes pale or grey."]
     styles = {"tinkle": {"prompt": "FULL", "prompt_gpt": "Palette: sapphire",
-                         "ref_image": os.path.join(BASE, "data", "style-ref", "tid.png"),
+                         "ref_image": str(tmp_path / "tid.png"),
                          "repaint_clauses": written}}
     payload, kwargs = _first_pass_payload(analyzer, tmp_path, styles, "tinkle")
     assert payload["clauses_source"] == "entry"
@@ -1040,7 +1068,7 @@ def test_resolve_first_pass_size_prefers_the_manual_choice():
 
 
 def test_portrait_style_reference_never_decides_the_size(analyzer, tmp_path, monkeypatch):
-    """挂竖版画风图（data/style-ref/tid.png 是 1000x1442）+ 横版源图 → 尺寸仍按源图。"""
+    """挂竖版画风图 + 横版源图 → 尺寸仍按源图。"""
     import json
     import cv2
     import numpy as np

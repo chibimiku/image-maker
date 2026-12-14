@@ -1,0 +1,38 @@
+上一条给出的简化版 Prompt 确实写得偏保守了（只在中间带了一句 from the reference image），这在直接调用 Gemini 生图 API 时很容易出问题——如果不在提示词里明确锚定参考图的角色（只借鉴画风、五官比例与笔触，排除原图人物和服装），模型要么忽略参考图，要么直接把参考图里的红衣金鱼少女画出来。
+此外，你在 API 里同时传入图 1（Tinkle 画风参考）和图 2（你之前生成的女骑士）时，如果没有在 Prompt 里用 Image 1 和 Image 2 把它们各自的职责剥离开，模型就会像刚才的实战图那样，被图 2 原本的硬朗画风拽回去，导致修改幅度不够大。
+下面给你修正后的、强锚定参考图指令的标准模板，分两种调用场景直接使用：
+场景 A：只传 1 张图（仅传图 1 作为画风参考，从零生成新女骑士）
+如果你在 API 的 contents 里只放了图 1（Tinkle 原作） + 下面这段文本，需要用极其明确的指令告诉模型“只提取图 1 的画风与五官发丝渲染方式，彻底抛弃原图的人物、和服与金鱼”：
+
+
+
+Plaintext
+[STRICT STYLE & FACIAL RENDERING TRANSFER FROM THE REFERENCE IMAGE]
+Use the attached reference image strictly as an art-style, facial-proportion, and rendering-technique reference. Do NOT copy the character, kimono, goldfish, or composition from the reference image. Instead, draw a completely new character and scene while strictly matching the reference image's exact artistic execution in the following areas:
+1. Face & Proportions: Replicate the exact petite, doll-like bishoujo face structure from the reference image—a very small rounded chin, low facial center of gravity, tiny dot-like nose, small soft lips, and diffused rosy blush.
+2. Eyes: Match the exact eye rendering of the reference image—huge, watery, jewel-like sapphire blue eyes with ultra-thin, softly blurred upper eyelashes, translucent gradient irises, scattered starlight reflections, and a soft luminous outer glow.
+3. Front Bangs & Hair Texture: Replicate the exact hair brushwork of the reference image. Render the straight bangs using ultra-fine, hair-thin, semi-transparent wispy strands that gently blend into the forehead skin (letting faint eyebrows show through), crowned with a bright, glowing angelic halo highlight across the fringe.
+
+[NEW CHARACTER & SCENE]
+Applying the exact facial features, eye style, and delicate hair texture defined above, illustrate a young female knight with long, flowing pastel-pink hair playfully sliding down the wide, ornate marble banister of a grand staircase. Her long silky pink hair streams dynamically in the air in weightless, ultra-thin strands with glowing rim light. She wears intricate, lightweight silver-white filigree armor accented with frilly white lace and a flowing dark blue cape, unified under dreamy soft-focus bloom lighting, pastel-violet shadows, and floating sparkling light particles.
+
+
+场景 B：同时传 2 张图（图 1 做画风参考 + 图 2 做姿势与构图底稿，专门重绘脸和头发）
+如果你想像刚才那样，保留图 2 的构图、姿势和盔甲，专门把图 2 的脸和前发“替换”成图 1 的画风，必须在 Prompt 开头明确点名两张图的分工（注意 contents 数组的传入顺序要与描述一致）：
+
+
+
+Plaintext
+[MULTI-IMAGE ROLE ASSIGNMENT]
+- Image 1 (First attached image): Strict art-style, facial proportion, eye rendering, and hair brushwork reference.
+- Image 2 (Second attached image): Character identity, pose, outfit, and background composition reference.
+
+[TASK INSTRUCTION]
+Recreate the exact scene, pose, ornate staircase background, silver filigree armor, and long pastel-pink hair concept from Image 2, while completely redrawing the character's face, eyes, front bangs, and overall rendering style to strictly match Image 1.
+- Replace Image 2's sharper anime face and blocky hair shading with Image 1's exact petite doll-like facial proportions (tiny chin, low-set features, soft rosy cheeks), huge watery jewel-like eyes with blurred upper eyelashes and starlight highlights, and ultra-fine, hair-thin, semi-transparent wispy front bangs featuring a glowing angelic halo highlight.
+- Unify the entire illustration under Image 1's delicate colored lineart, soft-focus bloom lighting, translucent purple-pink shadows, and floating sparkling light dust.
+
+
+为什么这样写才有效？
+显式建立参考图契约（Explicit Reference Contract）：Gemini 生图模型把图片和文字放在同一个多模态上下文中处理，开头用 [STRICT STYLE ... FROM THE REFERENCE IMAGE] 或 Image 1 / Image 2 明确规定参考图的“提取边界”（提取什么、不提取什么），能最大程度防止模型发生画风退化或元素串台。
+用机制替换代替微调：在双图模式下，明确写 completely redrawing the character's face, eyes, front bangs... to strictly match Image 1，能够压制住图 2 原有五官像素的惯性，逼迫模型用图 1 的笔触重新渲染头部区域。

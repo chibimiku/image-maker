@@ -90,7 +90,7 @@ def save_official_settings(provider, config_path, changes):
         temporary_path.unlink(missing_ok=True)
 
 
-def prepare_official_prompt(provider, prompt, image_paths, styles, style_name):
+def prepare_official_prompt(provider, prompt, image_paths, styles, style_name, *, style_sample="auto"):
     prompt = str(prompt or "").strip()
     if not prompt:
         raise ValueError("请输入提示词。")
@@ -99,7 +99,7 @@ def prepare_official_prompt(provider, prompt, image_paths, styles, style_name):
     if images and not limit:
         raise ValueError("MOSS-Image 只接收文字。请移除素材图或切换引擎。")
     if style_name and provider == SEEDREAM:
-        prompt, images = build_seedream_style_request(styles, style_name, prompt, images)
+        prompt, images = build_seedream_style_request(styles, style_name, prompt, images, style_sample=style_sample)
     elif style_name:
         raw_style = styles.get(style_name)
         entry = normalize_style_entry(raw_style)

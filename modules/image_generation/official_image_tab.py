@@ -16,6 +16,7 @@ from modules.image_generation.ref_image_grid import RefImageGrid
 from modules.others import official_image_api as official
 from modules.others import seedream_gemini as hybrid
 from utils.style_reference_widget import ReferenceCropDialog
+from utils.style_ref_widget import StyleSampleCombo
 
 
 FIELDS = {
@@ -205,6 +206,10 @@ class OfficialImageWidget(QWidget):
         self.style = QComboBox()
         self.style.setAccessibleName("艺术风格")
         inputs.addWidget(self.style)
+        self.style_sample = StyleSampleCombo()
+        inputs.addWidget(self.style_sample)
+        self.style.currentIndexChanged.connect(self._sync_style_options)
+        self.style_sample.setEnabled(False)
         self.prompt = QPlainTextEdit()
         self.prompt.setPlaceholderText("描述要生成的画面，或说明要如何修改第一张素材图。")
         inputs.addWidget(self.prompt, 1)
@@ -276,6 +281,13 @@ class OfficialImageWidget(QWidget):
             self.style.addItem(name, name)
         self.style.setCurrentIndex(max(0, self.style.findData(current)))
 
+    def _sync_style_options(self):
+        name = self.style.currentData()
+        entry = (self.get_styles() or {}).get(name)
+        self.style_sample.set_style_options(name, entry)
+        self.style_sample.setEnabled(bool(name) and not (
+            isinstance(entry, dict) and (entry.get("seedream_generation") or {}).get("style_images_enabled") is False))
+
     def _provider_changed(self):
         provider = self.provider.currentData()
         layout_mode = self._is_layout_mode()
@@ -283,6 +295,7 @@ class OfficialImageWidget(QWidget):
         self.image_section.setVisible(bool(official.REFERENCE_LIMITS[self._settings_provider()]))
         self.moss_mode.setVisible(provider == official.MOSS)
         self.style.setVisible(not layout_mode)
+        self.style_sample.setVisible(provider in (official.SEEDREAM, hybrid.MODE))
         self.prompt.setVisible(not layout_mode)
         self.layout_section.setVisible(layout_mode)
         self.finish_hybrid.setVisible(provider == hybrid.MODE and self._pending_hybrid is not None)
@@ -357,24 +370,35 @@ class OfficialImageWidget(QWidget):
         style = "" if layout_mode else self.style.currentData()
         try:
             config = official.load_official_settings(provider, self.config_path, resolve_key=True)
+            record = {}
             if layout_mode:
                 prompt, images = self.layout_prompt.toPlainText(), []
             else:
                 paths = self.references.paths() if official.REFERENCE_LIMITS[provider] else []
+                styles = self.get_styles() or {}
+                sample = self.style_sample.currentData()
                 prompt, images = official.prepare_official_prompt(
-                    provider, self.prompt.toPlainText(), paths, self.get_styles() or {}, style)
+                    provider, self.prompt.toPlainText(), paths, styles, style, style_sample=sample)
+                if provider == official.SEEDREAM:
+                    from utils.style_generation import seedream_record
+                    record = seedream_record(styles, style, sample, images, len(paths), prompt, config)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "官方接口", str(exc))
             return
         request_label = "布局 JSON" if layout_mode else f"{style or '不附加画风'} · {len(images)} 张参考图"
         self.status.setText(f"正在请求 {official.LABELS[provider]} · {request_label}")
-        self._run(lambda log: official.generate_official_image(
-            provider, config, prompt, images, log=log, moss_layout=layout_mode), self._show_results, request_label)
+        def generate(log):
+            from utils.style_generation import save_style_records
+            files = official.generate_official_image(provider, config, prompt, images, log=log, moss_layout=layout_mode)
+            save_style_records(files, record)
+            return files
+        self._run(generate, self._show_results, request_label)
 
     def _start_hybrid(self):
         try:
             plan = hybrid.prepare(self.config_path, self.prompt.toPlainText(), self.references.paths(),
-                                  self.get_styles() or {}, self.style.currentData())
+                                  self.get_styles() or {}, self.style.currentData(),
+                                  style_sample=self.style_sample.currentData())
         except (OSError, ValueError) as exc:
             self._show_error(str(exc))
             return

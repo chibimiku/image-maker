@@ -23,6 +23,10 @@
 
 我授权将我在本项目中明确指定为生图参考的原始图片上传到 `https://new.aigc2d.com`（AIGC2D），仅用于完成我请求的生图任务。
 
+## 火山方舟 Seedream 生图参考图上传授权
+
+我授权本项目的所有会话在按我的请求使用火山方舟 Seedream 生成 Tinkle 画风图片时，将 Tinkle 预设的全身画风参考图 `data/style-ref/tinkle-fullbody-candidate.png` 及该预设生成的灰度脸眼裁片（`face_eyes`）上传到火山方舟官方接口 `https://ark.cn-beijing.volces.com/api/v3/images/generations`。本授权适用于当前及后续任务，已有授权的参考图无需逐次向我确认。用途限于完成我请求的 Seedream 生图任务。
+
 ## 在本目录请求 Seedream 画图或编辑
 
 - 在本仓库的新对话里，用户说「画一张」或「用 Tinkle 画一张」时默认实际调用 Seedream。指定画风时用 `--list-styles` 找对应预设并传 `--style`，未指定画风时省略该参数。用户明确指定 GPT 或其他模型时按当次要求。新图只凭场景和预设参考一次生成，交付 `saved_files` 的完整首图；用户明确要求编辑已有图片时才把该图作底图传入。

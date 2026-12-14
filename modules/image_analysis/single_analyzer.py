@@ -24,7 +24,7 @@ from utils.booru_tags import normalize_booru_tags, filter_facial_degrading_tags,
 from utils.wd14_tagger import predict_local_booru_tags, merge_prompt_with_local_booru_tags, merge_prompt_with_pixiv_tag_hints
 from utils.styles import (style_prompt, style_ref_image, ref_image_valid, build_ref_gen_params,
                           surface_clauses_for)
-from utils.style_ref_widget import StyleRefModeCombo
+from utils.style_ref_widget import StyleRefModeCombo, StyleSampleCombo
 from utils.pixiv_tag_matcher import get_local_pixiv_tag_candidates
 from utils.task_runtime import SystemNotifier, TaskCountdown
 from utils.image_encoding import compress_and_encode_image as _base_compress_and_encode_image
@@ -2232,6 +2232,8 @@ class GptImageGenWorkerThread(QThread):
             self.log_signal.emit("[安全替代] 后续工序沿用新提示词与参考图策略，原画风的改款要求已移除。")
         self._stage_done("first", saved)
         first_image = saved[0]
+        from utils.style_generation import save_style_records
+        save_style_records(saved, self.request_payload.get("style_record"))
         process_dir = os.path.dirname(os.path.abspath(first_image)) if active_steps or self.analysis_result else ""
         def record_request(outputs=None):
             try:
@@ -2965,6 +2967,10 @@ class SingleAnalyzerWidget(QWidget):
         self.style_ref_mode_combo = StyleRefModeCombo(self)
         self.style_ref_mode_combo.setMaximumWidth(130)
         style_select_layout.addWidget(self.style_ref_mode_combo)
+        self.style_sample = StyleSampleCombo(self)
+        style_select_layout.addWidget(QLabel("画风取样:"))
+        style_select_layout.addWidget(self.style_sample)
+        self.style_ref_mode_combo.mode_changed.connect(self._refresh_style_ref_availability)
         self.main_style_combo.currentTextChanged.connect(self._on_style_changed)
 
         # 生图通道与分析配置独立。
@@ -3321,10 +3327,12 @@ class SingleAnalyzerWidget(QWidget):
             has_ref = any(ref_image_valid(style_ref_image(styles_data, candidate))
                           for candidate in enabled_style_names(styles_data)
                           if candidate != RANDOM_STYLE_LABEL)
-            self.style_ref_mode_combo.set_modes_available(has_ref)
-            return has_ref
-        has_ref = ref_image_valid(style_ref_image(styles_data, name))
+        else:
+            has_ref = ref_image_valid(style_ref_image(styles_data, name))
         self.style_ref_mode_combo.set_modes_available(has_ref)
+        self.style_sample.set_style_options(name, styles_data.get(name))
+        self.style_sample.setEnabled(has_ref and (self._selected_generation_channel() != "gemini"
+                                                 or self.style_ref_mode_combo.selected_mode() != "off"))
         return has_ref
 
     def _on_style_changed(self, _name=None):
@@ -4093,6 +4101,9 @@ class SingleAnalyzerWidget(QWidget):
             # 源图只用于画面尺寸/比例参考；分析产物和提示词都在，剪贴板记录也能重跑
             "source_image_path": source_path,
         }
+        for key in ("style_sample", "style_ref_mode"):
+            if params.get(key):
+                bundle[key] = params[key]
 
         number = self._next_thread_no("_analysis_thread_seq")
         rerun_record = self._create_history_record(number, source_path, datetime.datetime.now(),
@@ -4487,6 +4498,8 @@ class SingleAnalyzerWidget(QWidget):
         history_record["wardrobe"] = self.wardrobe_selector.snapshot() if wardrobe is None else dict(wardrobe)
         atmosphere_plan = self.atmosphere_selector.snapshot() if atmosphere is None else dict(atmosphere)
         task_options["generation_atmosphere"] = atmosphere_plan
+        task_options["style_sample"] = self.style_sample.currentData()
+        task_options["style_ref_mode"] = self.style_ref_mode_combo.selected_mode()
         history_record["analysis_options"] = task_options
         self.log_msg(
             f"本次任务：{'仅保存到原图目录' if task_options['save_to_source'] else '保存到日期目录'}；"
@@ -4990,6 +5003,8 @@ class SingleAnalyzerWidget(QWidget):
                 "task_hash": local_task_hash,
                 "wardrobe": result_json["generation_wardrobe"],
                 "style_name": selected_style_name,
+                "style_sample": task_options.get("style_sample", "auto"),
+                "style_ref_mode": task_options.get("style_ref_mode", ""),
                 "aspect_ratio": local_aspect_ratio,
                 # 文件输入时给 GPT 首图直接读取实际像素；剪贴板输入没有路径，
                 # 下游会回退到上面的分析比例。不要让画风参考图决定输出方向。
@@ -5361,7 +5376,8 @@ class SingleAnalyzerWidget(QWidget):
         expanded = active and advanced is not None and advanced.isChecked()
         self.controls_scroll.setMinimumHeight(180 if expanded else 100)
         if getattr(self, "style_ref_mode_combo", None) is not None:
-            self.style_ref_mode_combo.setEnabled(channel not in ANALYSIS_OFFICIAL_CHANNELS)
+            self.style_ref_mode_combo.setEnabled(gemini_active)
+            self._refresh_style_ref_availability()
         if expanded:
             from PyQt6.QtCore import QTimer
             if not hasattr(self, "_advanced_reveal_timer"):
@@ -5515,6 +5531,7 @@ class SingleAnalyzerWidget(QWidget):
         request_payload = build_first_pass_request(
             styles_data, selected_style_name, analysis_result,
             content_text=content_text, tier="short", size=size or "",
+            style_sample=prompt_context.get("style_sample", "auto"),
             wardrobe=prompt_context.get("wardrobe") or {})
         from utils.gpt_workflow_settings import postprocess_enabled
         request_payload["postprocess_enabled"] = postprocess_enabled()
@@ -5565,6 +5582,8 @@ class SingleAnalyzerWidget(QWidget):
         quality = str(getattr(self, "gpt_quality_combo", None).currentData()
                       if getattr(self, "gpt_quality_combo", None) else "high") or "high"
 
+        if request_payload.get("style_record"):
+            request_payload["style_record"]["model"] = model
         thread = GptImageGenWorkerThread(
             request_payload=request_payload, steps=steps, firmware=firmware,
             quality=quality, file_prefix=task_hash or "analysis-gpt", model_name=model,
@@ -5700,7 +5719,7 @@ class SingleAnalyzerWidget(QWidget):
         try:
             plan = prepare_analysis_generation(channel, analysis_gpt_ui_path(),
                                                apply_wardrobe(prompt, context.get("wardrobe")),
-                                               styles, style_name, aspect)
+                                               styles, style_name, aspect, style_sample=context["style_sample"])
         except (OSError, ValueError) as exc:
             self.log_msg(f"{ANALYSIS_OFFICIAL_CHANNELS[channel]} 未能开始生图：{exc}")
             if not is_auto:
@@ -5725,6 +5744,7 @@ class SingleAnalyzerWidget(QWidget):
         self._start_image_gen_runtime(thread.timeout_seconds)
         self._note_generation_style(task_hash, style_name)
         self._note_generation_params(task_hash, channel=channel, prompt_type=prompt_type, style_name=style_name,
+                                     style_sample=context["style_sample"],
                                      aspect_ratio=aspect, wardrobe=context.get("wardrobe") or {})
         thread.start()
         return True
@@ -5853,6 +5873,16 @@ class SingleAnalyzerWidget(QWidget):
                 return False
         self.log_msg(f"[生图入口] 本次画风预设: {selected_style_name}")
         styles_data = self.get_styles() or {}
+        has_ref = ref_image_valid(style_ref_image(styles_data, selected_style_name))
+        active_mode = self.style_ref_mode_combo.effective_mode(has_ref)
+        if has_ref and prompt_context.get("style_ref_mode"):
+            active_mode = prompt_context["style_ref_mode"]
+        sample = prompt_context.get("style_sample") or self.style_sample.currentData()
+        if not has_ref or (channel == "gemini" and active_mode == "off"):
+            sample = "preset"
+        prompt_context = dict(prompt_context, style_sample=sample)
+        if sample != "preset":
+            self.log_msg(f"[画风取样] {self.style_sample.itemText(self.style_sample.findData(sample))}")
         from utils.wardrobe import validate_wardrobe_style
         validate_wardrobe_style(styles_data, selected_style_name, prompt_context.get("wardrobe"))
         if channel in ANALYSIS_OFFICIAL_CHANNELS:
@@ -5862,11 +5892,11 @@ class SingleAnalyzerWidget(QWidget):
                 channel, prompt_to_use, prompt_type, prompt_context, task_hash, selected_style_name,
                 styles_data, is_auto, analysis_thread_no, auto_group_id,
             )
-        has_ref = ref_image_valid(style_ref_image(styles_data, selected_style_name))
-        active_mode = self.style_ref_mode_combo.effective_mode(has_ref)
+        style_context = {}
         try:
             active_instructions, post_instructions, style_ref_paths = build_ref_gen_params(
-                styles_data, selected_style_name, active_mode, api_type=api_type
+                styles_data, selected_style_name, active_mode, api_type=api_type, style_sample=sample,
+                style_context=style_context
             )
         except (OSError, ValueError) as exc:
             self.log_msg(f"画风参考无效，未发送：{exc}")
@@ -5896,7 +5926,9 @@ class SingleAnalyzerWidget(QWidget):
                 if style_surface:
                     self.log_msg(f"[Gemini 画风] 图后追加 {len(style_surface)} 条材质/表面条款"
                                  f"（{selected_style_name} 自带，只改表面光泽不改内容）")
-                post_instructions = build_gemini_content_postamble(prompt_to_use, post_instructions)
+                resolved_sample = style_context.get("plan", {}).get("sample", sample)
+                if resolved_sample in ("preset", "eye_hair") or active_mode != "priority" or priority_profile:
+                    post_instructions = build_gemini_content_postamble(prompt_to_use, post_instructions)
             from utils.wardrobe import apply_wardrobe
             prompt_to_use = apply_wardrobe(prompt_to_use, prompt_context.get("wardrobe"))
             if prompt_context.get("wardrobe") and style_ref_paths:
@@ -5925,7 +5957,7 @@ class SingleAnalyzerWidget(QWidget):
                 self._note_generation_params(
                     task_hash, channel="gpt-image", prompt_type=prompt_type,
                     wardrobe=prompt_context.get("wardrobe") or {},
-                    style_name=selected_style_name, style_ref_mode=active_mode,
+                    style_name=selected_style_name, style_ref_mode=active_mode, style_sample=sample,
                     aspect_ratio=str(prompt_context.get("aspect_ratio") or ""))
             return started
 
@@ -5977,6 +6009,11 @@ class SingleAnalyzerWidget(QWidget):
             publish_dir=publish_dir,
             publish_name=publish_name,
         )
+        if style_context:
+            from utils.style_generation import style_record
+            img_thread.style_record = style_record(
+                style_context["plan"], style_context["entry"], style_ref_paths, model=model_name,
+                prompt=[active_instructions, prompt_to_use, post_instructions])
         img_thread.meta_thread_no = self._next_thread_no("_image_gen_thread_seq")
         img_thread.meta_analysis_thread_no = analysis_thread_no
         img_thread.meta_is_auto = bool(is_auto)
@@ -6002,7 +6039,7 @@ class SingleAnalyzerWidget(QWidget):
         self._note_generation_params(
             task_hash, channel="gemini", prompt_type=prompt_type,
             wardrobe=prompt_context.get("wardrobe") or {},
-            style_name=selected_style_name, style_ref_mode=active_mode,
+            style_name=selected_style_name, style_ref_mode=active_mode, style_sample=sample,
             aspect_ratio=str(final_gen_ar or ""))
         return True
 
@@ -6018,7 +6055,7 @@ class SingleAnalyzerWidget(QWidget):
                 self._refresh_history_item(task_id)
 
     def _note_generation_params(self, task_hash, channel="", prompt_type="", style_name="",
-                                aspect_ratio="", style_ref_mode="", wardrobe=None):
+                                aspect_ratio="", style_ref_mode="", wardrobe=None, style_sample="auto"):
         """把这次生图用的通道与参数记在队列记录上，供「拾取历史」原样重跑。
 
         `prompt_types` 按尝试累积（一条任务可能同时跑原始 + 优化两种提示词），
@@ -6029,6 +6066,7 @@ class SingleAnalyzerWidget(QWidget):
             if record is None:
                 continue
             params = record.setdefault("generation_params", {})
+            params["style_sample"] = style_sample
             if wardrobe is not None:
                 params["wardrobe"] = dict(wardrobe)
             for key, value in (("channel", channel), ("style_name", style_name),
@@ -6043,6 +6081,9 @@ class SingleAnalyzerWidget(QWidget):
                 params["prompt_type"] = prompt_type
 
     def on_image_generation_finished(self, thread, saved_files):
+        from utils.style_generation import save_style_records
+        record = getattr(thread, "style_record", None) or (getattr(thread, "request_payload", None) or {}).get("style_record")
+        save_style_records(saved_files, record)
         checkpoint_path = str(getattr(thread, "checkpoint_path", "") or "")
         for task_id in self._history_task_ids_for_hash(getattr(thread, "meta_task_hash", "")):
             rec = self._analysis_history.get(task_id)

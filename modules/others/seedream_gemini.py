@@ -13,6 +13,8 @@ from utils.gpt_image_optimize import ASPECT_RATIO_OPTIONS
 from utils.image_identity import unique_path
 from utils.prompt_loader import render_prompt_file
 from utils.seedream_style import seedream_head_redraw_style
+from utils.style_generation import plan_style, save_style_records, seedream_record, style_record
+from utils.style_reference import sample_roles
 
 
 MODE = "seedream-gemini"
@@ -24,7 +26,8 @@ PROMPT_FILE = "seedream/gemini-head-redraw.md"
 
 
 def prepare(config_path, scene, references, styles, style, *, seedream_size=None,
-            watermark=None, gemini_model=None, gemini_resolution=None, skip_seedream=False, dry_run=False):
+            watermark=None, gemini_model=None, gemini_resolution=None, skip_seedream=False, dry_run=False,
+            style_sample="auto"):
     scene = str(scene or "").strip()
     if not scene:
         raise ValueError("请输入本次场景。")
@@ -58,26 +61,38 @@ def prepare(config_path, scene, references, styles, style, *, seedream_size=None
         if not dry_run and not settings.get("api_key"):
             raise ValueError("请在官方接口设置中配置 Seedream 的密钥。")
         prompt, images = official.prepare_official_prompt(official.SEEDREAM, scene, references, styles, style)
-        seedream = {"settings": settings, "prompt": prompt, "images": images}
-    style_text, style_crops = seedream_head_redraw_style(styles, style)
+        seedream = {"settings": settings, "prompt": prompt, "images": images,
+                    "style_record": seedream_record(styles, style, "auto", images, len(references), prompt, settings)}
+    content_count = len(references)
+    style_text, style_crops, full = seedream_head_redraw_style(styles, style, style_sample=style_sample)
     roles = []
     if len(references) > 1:
         roles.append(f"Images 1–{len(references)} retain their roles from the scene brief. Use each only for the details it depicts.")
     elif references:
         roles.append("Image 1 is the original content reference. Use it in the role given in the scene brief.")
-    for crop in style_crops:
-        references.append(str(Path(crop["path"]).resolve()))
-        detail = "eye, skin and fringe drawing" if crop["role"] == "face_eyes" else "hair strand and highlight drawing"
-        roles.append(f"Image {len(references)} is a grayscale art-style study for {detail} only.")
+    template = PROMPT_FILE
+    if full:
+        template = "seedream/gemini-style-redraw.md"
+        references.append(full)
+        roles.append(sample_roles(len(references), style_crops, len(references) + 1))
+        references.extend(crop["path"] for crop in style_crops)
+    else:
+        for crop in style_crops:
+            references.append(str(Path(crop["path"]).resolve()))
+            detail = "eye, skin and fringe drawing" if crop["role"] == "face_eyes" else "hair strand and highlight drawing"
+            roles.append(f"Image {len(references)} is a grayscale art-style study for {detail} only.")
     style_direction = ""
     if style_text:
         style_direction = f"Selected art style: {style}. Apply this drawing treatment across the new illustration.\n\n{style_text}"
-    prompt = render_prompt_file(PROMPT_FILE, {
+    prompt = render_prompt_file(template, {
         "head_number": len(references) + 1, "reference_roles": "\n".join(roles),
         "style_direction": style_direction, "scene": scene,
     }).strip()
+    resolved, strategy = plan_style(styles, style, "hybrid", style_sample, "material")
+    record = style_record(strategy, (resolved or {}).get(style), references, content_count, prompt=prompt, model=model)
     return {"seedream": seedream, "gemini": gemini, "model": model, "resolution": resolution,
-            "references": references, "prompt": prompt}
+            "style_record": record,
+            "references": references, "prompt": prompt, "style_sample": style_sample}
 
 
 def describe(plan):
@@ -100,6 +115,7 @@ def generate_seedream(plan, *, log):
     log("第 1 步 · Seedream 绘制人物参考")
     saved = official.generate_official_image(
         official.SEEDREAM, first["settings"], first["prompt"], first["images"], log=log)
+    save_style_records(saved, first.get("style_record"))
     return str(Path(saved[0]).resolve())
 
 
@@ -169,5 +185,15 @@ def generate_gemini(plan, seedream_image, box, *, log, cancel_check=None):
     )
     if not saved:
         raise ValueError(f"Gemini 没有返回成图。可使用原首图继续第 2 步：{seedream_image}")
+    saved = _verified_files(saved)
+    if plan.get("style_record"):
+        from utils.style_reference import file_hash
+        info = {"index": len(plan["references"]) + 1, "role": "seedream_head",
+                "path": str(head.resolve()), "sha256": file_hash(head), "box": list(box)}
+        record = dict(plan["style_record"])
+        record["references"] = [*record["references"], info]
+        record["seedream_file"] = str(Path(seedream_image).resolve())
+        plan["output_style_record"] = record
+        save_style_records(saved, record)
     return {"seedream_file": str(Path(seedream_image).resolve()), "head_reference": str(head),
-            "aspect_ratio": aspect_ratio, "saved_files": _verified_files(saved)}
+            "aspect_ratio": aspect_ratio, "saved_files": saved}

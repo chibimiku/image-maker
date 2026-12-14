@@ -6,7 +6,7 @@ from pathlib import Path
 
 from utils.prompt_loader import read_prompt_file
 from utils.style_gpt import style_prompt_gpt
-from utils.style_reference import detail_reference_paths
+from utils.style_reference import detail_reference_paths, sample_roles
 from utils.styles import is_wardrobe_style, motif_prompt_from_clauses, normalize_style_entry, style_enabled, style_motif_prompt
 
 
@@ -138,17 +138,27 @@ def _style_text(styles, style_name, normalized, profile, features):
     )
 
 
-def seedream_head_redraw_style(styles, style_name):
+def style_tonal_guide(styles, style_name):
+    entry = styles.get(style_name)
+    profile = entry.get("seedream_generation") if isinstance(entry, dict) else None
+    overrides = profile.get("tonal_rendering") if isinstance(profile, dict) else None
+    return _tonal_guide(_read_profiles(_TONAL_PROFILES).get(style_name, {}), overrides)
+
+
+def seedream_head_redraw_style(styles, style_name, *, style_sample="auto"):
     """Carry explicit drawing treatment and portrait details into a fresh redraw."""
     if not style_name:
-        return "", []
+        return "", [], ""
+    from utils.style_generation import plan_style
+    styles, plan = plan_style(styles, style_name, "hybrid", style_sample, "material")
+    style_sample = plan["sample"]
     entry, normalized, profile, features = _style_settings(styles, style_name)
     use_images = profile.get("style_images_enabled") is not False
     text = _style_text(styles, style_name, normalized, profile, features)
     if not use_images:
         text = str(profile.get("text_style_prompt") or "").strip() or text
     details, skin = _portrait_guides(profile, _read_profiles(_PORTRAIT_PROFILES).get(style_name, {}), False)
-    tonal = _tonal_guide(_read_profiles(_TONAL_PROFILES).get(style_name, {}), profile.get("tonal_rendering"))
+    tonal = style_tonal_guide(styles, style_name)
     surface = str(profile.get("surface_rendering_prompt") or "").strip()
     rendering = (entry.get("generation_rendering_clauses") or []) if isinstance(entry, dict) else []
     lines = (
@@ -157,9 +167,14 @@ def seedream_head_redraw_style(styles, style_name):
         str(profile.get("feature_rendering_prompt", features.get("feature_rendering_prompt")) or "").strip(),
         f"Clothing and accessory rendering: {surface} {_SURFACE_SCOPE}" if surface else "",
     )
-    reference = normalized["ref_image"]
+    reference = normalized["ref_image"] if use_images else ""
+    full = ""
+    if reference and style_sample != "preset":
+        full = str((_PROJECT_ROOT / reference).resolve())
+        if not Path(full).is_file():
+            raise ValueError(f"画风全图不存在：{full}")
     crops = []
-    if use_images and reference and isinstance(entry, dict) and entry.get("reference_details_enabled") is True:
+    if style_sample != "full" and reference and isinstance(entry, dict) and entry.get("reference_details_enabled") is True:
         specs = profile.get("reference_detail_crops", entry.get("reference_detail_crops")) or []
         portrait_specs = [spec for spec in specs if isinstance(spec, dict) and spec.get("role") in {"face_eyes", "hair"}]
         if portrait_specs:
@@ -167,13 +182,16 @@ def seedream_head_redraw_style(styles, style_name):
                 {**entry, "reference_detail_crops": portrait_specs}, _PROJECT_ROOT / reference,
                 grayscale_roles=("face_eyes", "hair"),
             )
-    return "\n\n".join(filter(None, lines)), crops
+    return "\n\n".join(filter(None, lines)), crops, full
 
 
-def build_seedream_style_request(styles, style_name, content, content_images):
+def build_seedream_style_request(styles, style_name, content, content_images, *, style_sample="auto"):
     """Borrow drawing treatment while maintaining the subject's design."""
-    entry, normalized, profile, features = _style_settings(styles, style_name)
     images = list(content_images)
+    from utils.style_generation import plan_style
+    styles, plan = plan_style(styles, style_name, "seedream", style_sample, "material" if images else "text")
+    style_sample = plan["sample"]
+    entry, normalized, profile, features = _style_settings(styles, style_name)
     style_text = _style_text(styles, style_name, normalized, profile, features)
     feature_rendering = str(
         profile.get("feature_rendering_prompt", features.get("feature_rendering_prompt")) or ""
@@ -204,10 +222,7 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     defaults = _read_profiles(_PORTRAIT_PROFILES).get(style_name, {}) if not images else {}
     portrait_details, portrait = _portrait_guides(profile, defaults, bool(reference)) if not images else ("", "")
     colour_scope = _LOCAL_COLOUR_SCOPE if not images else ""
-    tonal = (
-        _tonal_guide(_read_profiles(_TONAL_PROFILES).get(style_name, {}), profile.get("tonal_rendering"))
-        if not images else ""
-    )
+    tonal = style_tonal_guide(styles, style_name) if not images else ""
     if not use_style_images:
         text_style = str(profile.get("text_style_prompt") or "").strip() or style_text
         content_roles = "\n".join(
@@ -230,7 +245,8 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     detail_entry = entry
     if not images and "reference_detail_crops" in profile:
         detail_entry = {**entry, "reference_detail_crops": profile["reference_detail_crops"]}
-    details = detail_reference_paths(detail_entry, reference, grayscale_roles=("face_eyes", "hair"))
+    details = ([] if style_sample == "full" else
+               detail_reference_paths(detail_entry, reference, grayscale_roles=("face_eyes", "hair")))
     content_count = len(images)
     expanded = not content_count and profile.get("expanded_reference_scope") is True
     roles = [
@@ -293,8 +309,16 @@ def build_seedream_style_request(styles, style_name, content, content_images):
     motif_rendering = str(profile.get("motif_rendering_prompt") or "").strip() if expanded and motif else ""
     scene_rendering = ""
     if not content_count:
-        scene_rendering = _SCENE_RENDERING_GUIDE
         scene_style = str(profile.get("scene_rendering_prompt") or defaults.get("scene") or "").strip()
+        if style_sample != "preset":
+            # Retain preset-specific cues, collapse repeated generic canvas and colour instructions.
+            return "\n\n".join(filter(None, (
+                sample_roles(len(images), details, 1),
+                f"Requested scene:\n{content}",
+                style_text, tonal, portrait_details, portrait, feature_rendering, guide, rendering_prompt,
+                surface_guide, scene_style, default_guide, motif, motif_rendering, identity_guard,
+            ))), images
+        scene_rendering = _SCENE_RENDERING_GUIDE
         if scene_style:
             scene_rendering += f"\nScene painting in this preset: {scene_style}"
     return "\n\n".join(filter(None, (

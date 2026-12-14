@@ -118,6 +118,8 @@ class ImageEditWorker(QThread):
             if not saved_files:
                 raise ValueError("生图接口未返回任何图片")
             
+            from utils.style_generation import save_style_records
+            save_style_records(saved_files, getattr(self, "style_record", None))
             # 组合最终提示词用于保存
             final_prompt = self.prompt
             if self.style_instructions:
@@ -794,9 +796,11 @@ class ImageEditWidget(QWidget):
                 active_mode = self.style_ref_mode_combo.effective_mode(has_ref)
                 # 关键修复：在主线程拍快照，避免工作线程读取 Qt 控件
                 img_config_snapshot = self.img_config_getter_func()
+                style_context = {}
                 active_instructions, post_instructions, style_ref_paths = build_ref_gen_params(
                     styles_data, selected_style_name, active_mode,
-                    api_type=self._api_type_from_snapshot(img_config_snapshot),
+                    api_type=self._api_type_from_snapshot(img_config_snapshot), task="edit",
+                    content_paths=[next_path], style_context=style_context,
                 )
 
                 worker = ImageEditWorker(
@@ -807,6 +811,11 @@ class ImageEditWidget(QWidget):
                     style_ref_paths=style_ref_paths,
                     post_instructions=post_instructions
                 )
+                if style_context:
+                    from utils.style_generation import style_record
+                    worker.style_record = style_record(
+                        style_context["plan"], style_context["entry"], [next_path, *style_ref_paths], 1,
+                        prompt=[active_instructions, prompt, post_instructions], model=img_config_snapshot[2])
                 worker.result_ready.connect(self.on_worker_finished)
                 worker.error.connect(self.on_worker_error)
                 worker.log.connect(self.log_msg)

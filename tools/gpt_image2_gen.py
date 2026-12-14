@@ -112,6 +112,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--plan-audit", help="实验计划中的单个文本审计编号")
     parser.add_argument("--prompt-file", help="提示词文件：每行一条，`#` 注释，可用 `WxH|提示词` 覆盖单张尺寸")
     parser.add_argument("--image", action="append", default=[], help=f"参考图/原图，可重复，最多 {GPT_IMAGE2_MAX_REFERENCE_IMAGES} 张")
+    from utils.style_reference import STYLE_SAMPLES
+    parser.add_argument("--style-sample", choices=STYLE_SAMPLES, default="auto", help="按模型自动推荐或指定画风取样")
     parser.add_argument("--style", help="画风名（conf/config-styles.json 的键）：自动附加画风说明及参考图，"
                                         "生图模式还会加入渲染条款及已启用的装饰母题。--prompt 用于描述要画的内容")
     parser.add_argument("--styles-file", default=STYLES_FILE, help="画风预设文件，默认 conf/config-styles.json")
@@ -344,6 +346,9 @@ def _apply_style(args, prompts, styles):
     if not name and args.mode == "edit":
         return prompts
     api_type = GPT_IMAGE2_SITE_API_TYPES[args.site]
+    from utils.style_generation import content_rule, plan_style
+    task = "edit" if args.mode == "edit" else ("material" if args.image else "text")
+    styles, plan = plan_style(styles, name, "gpt", getattr(args, "style_sample", "auto"), task)
     style_text = resolve_style_prompt(styles, name, api_type=api_type) if name else ""
     ref = style_ref_image_for_api(styles, name, api_type) if name else ""
     content_images = [p for p in (args.image or []) if p]
@@ -371,7 +376,10 @@ def _apply_style(args, prompts, styles):
                                       content_image_count=len(content_images))
         prompt = "\n\n".join(filter(None, (prompt, rendering)))
         prompt, args.image = append_gpt_style_details(
-            prompt, base_images, styles.get(name), ref if has_ref else "", len(content_images))
+            prompt, base_images, styles.get(name), ref if has_ref else "", len(content_images), sample=plan["sample"])
+        if content_rule(plan):
+            prompt += "\n\n" + content_rule(plan)
+        args.style_context = (plan, styles.get(name), len(content_images))
         assembled.append((prompt, size_override))
     return assembled
 
@@ -652,8 +660,15 @@ def main(argv=None) -> int:
     failures = 0
     for index, (prompt, size) in enumerate(prompt_sizes, start=1):
         label = f"[{index}/{len(prompts)}]"
+        from utils.style_generation import save_style_records, style_record
+        record = {}
+        if getattr(args, "style_context", None):
+            plan, entry, count = args.style_context
+            record = style_record(plan, entry, images, count, prompt=prompt, model=model)
         if args.dry_run:
             info = _describe_request(args, site, api_type, prompt, size, quality, output_format)
+            if record:
+                info["style_record"] = record
             _emit(f"{label} DRY-RUN 站点={site} api_type={api_type} 端点={info['endpoint']} 尺寸={size} "
                   f"画质={quality or '(配置默认)'} 格式={output_format or '(配置默认)'} 参考图={info['image_count']}")
             _emit("  请求体: " + json.dumps(info.get("payload") or info.get("payload_note"), ensure_ascii=False))
@@ -663,6 +678,7 @@ def main(argv=None) -> int:
         _emit(f"{label} 生成中: 站点={site} 尺寸={size} 参考图={len(images)} prompt={prompt[:60]}")
         try:
             saved = _run_one(args, site, api_type, prompt, size)
+            save_style_records(saved, record)
             record_wardrobe_outputs(saved, wardrobe, prompt)
         except Exception as exc:  # noqa: BLE001 - CLI 需要把异常转成退出码
             failures += 1

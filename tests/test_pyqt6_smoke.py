@@ -605,7 +605,11 @@ def test_app_hybrid_generation_waits_for_head_selection(qapp, monkeypatch, tmp_p
     box = [.2, .1, .7, .5]
     calls = []
     plan = {}
-    monkeypatch.setattr(tab.hybrid, "prepare", lambda *args: plan)
+    widget.style_sample.setCurrentIndex(widget.style_sample.findData("full"))
+    def prepare(*args, style_sample):
+        assert style_sample == "full"
+        return plan
+    monkeypatch.setattr(tab.hybrid, "prepare", prepare)
     monkeypatch.setattr(tab.hybrid, "generate_seedream", lambda *args, **kwargs: original)
 
     class CropDialog:

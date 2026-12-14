@@ -36,6 +36,7 @@ def save_generation_manifest(first_image, request, *, model, size, quality, mode
     snapshot["reference_inputs"] = reference_input_manifest(
         [p for p in request.get("image_paths") or [] if os.path.isfile(p)],
         content_count=int(bool(request.get("has_content_ref"))))
+    snapshot["style_record"] = request.get("style_record") or {}
     snapshot["reference_detail_crops"] = request.get("reference_detail_crops") or []
     target = str(first_image) + ".request.json"
     with open(target, "w", encoding="utf-8") as f:
@@ -261,7 +262,7 @@ def build_first_pass_request(styles_data, style_name, analysis_result, content_t
                              user_hint: str = "", tier: str = "short",
                              content_image_path: str = "", api_type: str = "",
                              prompt_recipe: str = "legacy", size: str = "",
-                             wardrobe: dict = None) -> dict:
+                             wardrobe: dict = None, style_sample="auto") -> dict:
     """**首图请求的唯一组装点**（GUI 的 gpt 通道与 `tools/analysis_gpt_run.py` 共用）。
 
     以前 GUI 自己拼这一段，漏了渲染语言条款（`extra_clauses` 没传），于是 GUI 出的首图永远比 CLI
@@ -281,6 +282,10 @@ def build_first_pass_request(styles_data, style_name, analysis_result, content_t
     name = str(style_name or "")
     from utils.wardrobe import validate_wardrobe_style
     validate_wardrobe_style(styles_data, name, wardrobe)
+    from utils.style_generation import content_rule, plan_style, style_record
+    original = (styles_data or {}).get(name)
+    styles_data, plan = plan_style(styles_data, name, "gpt", style_sample,
+                                   "material" if content_image_path else "text")
     entry = (styles_data or {}).get(name) if name else None
     style_text = style_prompt_gpt(styles_data or {}, name).strip()
     if not style_text and isinstance(entry, str):
@@ -289,7 +294,7 @@ def build_first_pass_request(styles_data, style_name, analysis_result, content_t
         style_text = str(entry.get("prompt") or "").strip()
     ref = style_ref_image(styles_data or {}, name) if name else ""
     ref = str(ref or "") if ref_image_valid(ref) else ""
-    clauses, clauses_source = resolve_style_clauses(entry)
+    clauses, clauses_source = resolve_style_clauses(original)
     aspect_changes = []
     if str(size or "").strip():
         content_text = str(content_text or "").strip() or resolve_content_text(analysis_result, tier)
@@ -344,7 +349,10 @@ def build_first_pass_request(styles_data, style_name, analysis_result, content_t
             payload["prompt"] += "\n\nRENDERING LANGUAGE:\n- " + "\n- ".join(first_clauses)
     from utils.style_reference import append_gpt_style_details
     payload["prompt"], payload["image_paths"] = append_gpt_style_details(
-        payload["prompt"], payload["image_paths"], entry, ref, int(payload["has_content_ref"]))
+        payload["prompt"], payload["image_paths"], entry, ref, int(payload["has_content_ref"]), sample=plan["sample"])
+    payload["style_sample"] = style_sample
+    if plan["sample"] == "full" or not ref:
+        payload["reference_detail_crops"] = []
     payload["prompt_recipe"] = prompt_recipe
     if wardrobe:
         from utils.wardrobe import apply_wardrobe, wardrobe_prompt, wardrobe_continuity
@@ -355,6 +363,10 @@ def build_first_pass_request(styles_data, style_name, analysis_result, content_t
         payload["skip_identity_refine"] = False
         payload["generation_clauses"] = list(payload["generation_clauses"]) + [block]
         payload["identity_correction_clauses"] = list(payload["identity_correction_clauses"]) + [wardrobe_continuity(wardrobe)]
+    if content_rule(plan):
+        payload["prompt"] += "\n\n" + content_rule(plan)
+    payload["style_record"] = style_record(plan, entry, payload["image_paths"],
+                                           int(payload["has_content_ref"]), prompt=payload["prompt"])
     return payload
 
 

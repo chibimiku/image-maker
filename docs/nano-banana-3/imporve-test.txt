@@ -1,0 +1,45 @@
+Gemini 原生生图模型（Nano Banana 系列）底层采用的是**多模态自然语言指令理解架构**，而非传统扩散模型的标签权重机制，因此确实不支持独立的 `negative_prompt` 参数，也不适合堆砌零散的英文 Tag。
+
+在这种架构下，要实现“面部和头发最像参考图，服装与场景次之”，关键在于两点：**指令优先级前置（Explicit Reference Anchoring）**与**正向视觉替代**（用具体的正面光学/笔触描述替代“不要粗线条”等负向排除）。
+
+---
+
+### 一、 核心提示词模板（可直接填入 `contents` 文本部分）
+
+建议将以下完整的自然语言指令与图 1 一同传入 API。指令已将**脸型、眼睛、刘海发丝的复刻**设为最高优先级，并将动作与盔甲设计为向原画风妥协的轻量化材质：
+
+```text
+[PRIORITY 1: STRICT FACIAL & HAIR ART-STYLE TRANSFER FROM REFERENCE IMAGE]
+Generate a masterpiece anime illustration that strictly replicates the exact facial structure, eye rendering technique, and hair brushwork of the character in the attached reference image, applying them to a brand-new character. 
+- Face & Proportions: Keep the exact petite, doll-like bishoujo facial proportions from the reference image—a very small, delicate chin, low facial center of gravity, tiny dot-like nose, small soft lips, and diffused rosy airbrushed cheeks.
+- Eyes: Replicate the exact eye style of the reference image. Draw huge, watery, jewel-like sapphire blue eyes with ultra-thin, softly blurred upper eyelashes, translucent gradient irises, and scattered starlight reflections, surrounded by a soft luminous glow.
+- Bangs & Hair Texture (Crucial): Render the hair using the exact ultra-fine, hair-thin, wispy brushwork seen in the reference image. The straight bangs must consist of countless delicate, semi-transparent strands that gently blend into the forehead skin (allowing subtle eyebrows to show through), crowned with a bright, glowing angelic halo highlight across the fringe. 
+
+[PRIORITY 2: NEW CHARACTER, POSE & OUTFIT]
+Using the exact face and hair rendering style defined above, depict a young female knight with long, flowing pastel-pink hair. She is playfully sliding down the wide, ornate marble banister of a grand staircase. Her long silky pink hair streams dynamically in the air in weightless, ultra-thin strands with glowing rim light. To harmonize with the delicate illustration style, she wears lightweight, ornate silver-white filigree armor heavily decorated with frilly white lace, satin ribbons, and a pleated gothic-lolita skirt rather than heavy bulky plate armor.
+
+[PRIORITY 3: LINEART, LIGHTING & ATMOSPHERE]
+Render the entire image with delicate colored lineart and soft, glowing edges (completely avoiding heavy black outlines or thick blocky shading). Bathe the scene in a dreamy, ethereal fairytale atmosphere with strong soft-focus bloom lighting, translucent purple-pink shadows, floating glowing bokeh particles, and sparkling light dust.
+
+```
+
+---
+
+### 二、 针对 Gemini 生图 API 的 3 个进阶调优技巧
+
+1. **利用“多图输入”喂入脸部特写（提升还原度的最有效手段）**
+* Gemini 原生生图支持在单次请求中传入多张参考图（Multi-image reference）。
+* **实操方法**：把图 1 裁剪出一张**只包含头部与刘海的高清特写图**，连同图 1 全身原图一起传给 API，并在提示词开头加一句：`Use Image 2 as the strict close-up reference for the eyes, facial proportions, and wispy bangs texture, and Image 1 for overall lighting and color atmosphere.`（用图 2 严格锁定眼睛、脸型和刘海纹理，用图 1 锁定光影氛围）。这样模型就不会被背景和盔甲分散注意力。
+
+
+2. **用“正向光学词”替代负向提示词**
+* 既然不能写 `no thick lines, no sharp eyeliner`，就必须在正文中明确指定画材的物理属性。上述模板中的 `ultra-thin, hair-thin, wispy brushwork`（发丝级极细笔触）、`softly blurred upper eyelashes`（柔和虚化的上眼睫毛）以及 `colored lineart with soft, glowing edges`（带柔光边缘的彩色线稿），就是用来覆盖模型默认“赛璐璐硬边”的替代方案。
+
+
+3. **善用多轮对话局部精修（Multi-turn Image Editing）**
+* 如果某次生成的构图、姿势和盔甲已经非常完美，唯独眼睛或前发还差一点“内味”，**不要重新抽卡**。
+* 直接把这张满意的生成图和图 1 一起作为下一轮对话的输入，发送简短的修改指令，例如：
+> `Keep the exact pose, outfit, and background of the generated knight image, but redraw her face, eyes, and front bangs to strictly match the doll-like proportions, blurred jewel-like eyes, and semi-transparent wispy hair strands of the reference image.`
+
+
+* 这种“先定构图、再换头/精修五官”的两步法在 Gemini 图像接口中成功率极高。

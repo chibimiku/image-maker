@@ -51,6 +51,9 @@ def apply_safe_plan(payload, steps, plan, *, original_style_ref="", restore_refe
                        payload.get("style_ref_path") or "")
     payload["fallback_style_ref_path"] = original_ref
     payload["prompt"] = plan["prompt"]
+    if payload.get("style_record"):
+        from utils.style_generation import record_retry
+        payload["style_record"] = record_retry(payload["style_record"], plan)
     payload["safe_alternative"] = True
     payload["safe_style_restore"] = False
     # A former clothing override no longer authorizes identity differences.
