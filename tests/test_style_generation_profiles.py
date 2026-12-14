@@ -14,6 +14,32 @@ from utils.style_reference import file_hash
 from utils.styles import build_ref_gen_params
 
 
+@pytest.mark.parametrize("name", [
+    "tinkle-style", "puracotte-style-v2", "shiratamaco-v2-style", "sakura-shiori-crystal",
+    "waterink-style", "kishida-mel-style", "noir-art-style",
+])
+def test_bundled_eye_hair_matches_original_and_preserves_auto(name, monkeypatch):
+    from utils.styles import load_styles_file
+    root = Path(__file__).resolve().parents[1]
+    catalog = root / "submodules/image-maker-artstyle/config-styles.json"
+    if not catalog.is_file():
+        pytest.skip("artstyle submodule not initialized")
+    monkeypatch.chdir(root)
+    styles = load_styles_file(catalog)
+    assert supports_eye_hair(name, styles[name])
+    _, before = plan_style(styles, name, "gemini")
+    assert before["sample"] == "preset"
+    refs = {}
+    for mode in ("eye_hair", "gray_eye_hair"):
+        _, _, paths = build_ref_gen_params(styles, name, "priority", style_sample=mode)
+        assert len(paths) == 3 and paths[0] == styles[name]["ref_image"]
+        refs[mode] = paths[1:]
+    for original, gray in zip(refs["eye_hair"], refs["gray_eye_hair"]):
+        with Image.open(original) as rgb, Image.open(gray) as mono:
+            assert min(rgb.size) >= 32 and rgb.size == mono.size
+            assert rgb.convert("L").convert("RGB").tobytes() == mono.convert("RGB").tobytes()
+
+
 @pytest.fixture
 def entry(tmp_path):
     source = tmp_path / "full.png"
