@@ -30,6 +30,7 @@ from utils.booru_tags import normalize_booru_tags
 from utils.output_isolation import resolve_output_target
 from utils.pixiv_tag_matcher import get_local_pixiv_tag_candidates
 from utils.wd14_tagger import predict_local_booru_tags
+from utils.ai_source import ai_source_for_channel
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CONFIG_PATH = os.path.join(PROJECT_ROOT, "conf", "config.json")
@@ -81,12 +82,17 @@ def analyze_image_step1(image_path: str, api_type: str = "aigc2d", timeout_secon
 
 
 def save_step1_analysis(result: dict | None, image_path: str,
-                        log_callback: LogCallback = None) -> str | None:
+                        log_callback: LogCallback = None, *,
+                        channel: str = "") -> str | None:
     """把 Step 1 结果保存为 <原图basename>_analysis.json（与原批量脚本一致），返回路径。"""
     if not result:
         return None
     from utils.age_limit import ensure_age_limit
     result = ensure_age_limit(dict(result))
+    if channel:
+        result["ai_source"] = ai_source_for_channel(channel)
+    else:
+        result.setdefault("ai_source", "")
     json_path = os.path.join(
         os.path.dirname(os.path.abspath(image_path)),
         f"{os.path.splitext(os.path.basename(image_path))[0]}_analysis.json",
@@ -290,6 +296,8 @@ def analyze_single_image(image_path: str, config: dict, timeout_seconds: int = 3
 
     apply_result(final_result, atmosphere_plan,
                  fields=("gpt_image_prompt", "gpt_image_prompt_short"))
+    if final_result:
+        final_result["ai_source"] = ai_source_for_channel(config.get("generation_channel"))
     return final_result
 
 
@@ -314,6 +322,7 @@ def save_result_to_source(result_json: dict, image_path: str,
                           log_callback: LogCallback = None) -> str:
     """把分析结果保存到原图同目录（投稿 Server 兼容格式），返回 JSON 路径。"""
     result_json = dict(result_json)
+    result_json.setdefault("ai_source", "")
     from utils.age_limit import ensure_age_limit
     ensure_age_limit(result_json)
     result_json["source_image_path"] = os.path.abspath(image_path)

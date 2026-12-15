@@ -21,6 +21,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BASE_DIR)
 
 from utils.gui_entry import warm_up_optional_module  # noqa: E402
+from utils.ai_source import ai_source_for_channel  # noqa: E402
 
 # Keep the GUI entry's import order: loading Qt first can break ONNX Runtime's DLL
 # initialization on Windows, which the analysis workflow needs for local tagging.
@@ -55,7 +56,8 @@ def main() -> int:
     parser.add_argument("--image", action="append", default=[], help="单图输入；可重复。带此参数默认分析后生优化提示词图")
     parser.add_argument("--generate", choices=["none", "original", "refined", "both"], default=None,
                         help="运行与分析 Tab 相同的分析→生图链；none=只分析")
-    parser.add_argument("--channel", choices=["gemini", "gpt"], default="gpt")
+    parser.add_argument("--channel", choices=["gemini", "gpt"],
+                        help="生图通道（生图默认 gpt；仅目录分析时可显式指定原图来源）")
     parser.add_argument("--style", default="", help="画风名；省略则使用 UI 当前画风")
     parser.add_argument("--reference-mode", choices=["off", "head", "priority", "interleave"], default="off")
     parser.add_argument("--nsfw", action="store_true")
@@ -128,6 +130,7 @@ def main() -> int:
             return 1
 
     if args.image or args.generate is not None:
+        args.channel = args.channel or "gpt"
         from tools.analysis_gpt_run import run_app_workflow
         sources = [os.path.abspath(p) for p in args.image]
         if args.dir:
@@ -200,6 +203,8 @@ def main() -> int:
             result = analyze_single_image(img_path, config, timeout_seconds=args.timeout,
                                           log_callback=print)
             if result:
+                # 目录模式只分析已有图片，来源标注不应触发 GPT 专用提示词请求。
+                result["ai_source"] = ai_source_for_channel(args.channel)
                 save_result_to_source(result, img_path, log_callback=print)
                 print(f"✅ 完成: {os.path.basename(img_path)}", flush=True)
             else:

@@ -29,6 +29,7 @@ from PyQt6.QtWidgets import (
 )
 
 from modules.others.api_backend import generate_image_aigc2d, get_api_config
+from utils.ai_source import ai_source_for_channel
 from utils.task_runtime import append_log_line, set_task_status
 
 from .collection_service import FashionCollectionService
@@ -1202,6 +1203,10 @@ class FashionCollectorWidget(QWidget):
             # 保存分析结果到图片同目录，文件名关联
             base = os.path.splitext(image_path)[0]
             analysis_path = f"{base}_analysis.json"
+            if not isinstance(result, dict) or not result:
+                self.log_signal.emit(f"[批量 #{index}] 分析结果为空，跳过保存")
+                return
+            result["ai_source"] = ai_source_for_channel("gemini")
             with open(analysis_path, "w", encoding="utf-8") as f:
                 json.dump(result or {}, f, ensure_ascii=False, indent=2)
 
@@ -1506,8 +1511,14 @@ class FashionCollectorWidget(QWidget):
         self._analysis_worker.start()
 
     def _on_analysis_success(self, result: dict) -> None:
+        if not result:
+            self._on_analysis_error("分析结果为空，跳过保存")
+            return
         self._set_busy_state(False)
         set_task_status(self.status_label, "success", "分析完成")
+        # 本页生成图片固定走 aigc2d Gemini 通道，分析 JSON 按首图来源标注。
+        result = dict(result)
+        result["ai_source"] = ai_source_for_channel("gemini")
 
         # 导出单图分析JSON(匹配文件名) —— 与"单图分析逻辑"保持一致的命名规则
         if self.export_analysis_json_cb.isChecked() and self._analysis_image_path:

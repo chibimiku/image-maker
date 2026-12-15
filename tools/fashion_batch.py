@@ -83,7 +83,8 @@ def analyze_step1_save(image_path: str) -> str | None:
     log(f"[分析] Step 1 分析: {os.path.basename(image_path)}")
     try:
         result = analyze_image_step1(image_path, api_type="aigc2d", log_callback=log)
-        return save_step1_analysis(result, image_path, log_callback=log)
+        # 本脚本的生图固定走 generate_image_aigc2d（Gemini），分析 JSON 标注首图来源。
+        return save_step1_analysis(result, image_path, log_callback=log, channel="gemini")
     except Exception as exc:  # noqa: BLE001
         log(f"[分析] 失败: {exc}")
         return None

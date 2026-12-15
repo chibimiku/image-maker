@@ -296,6 +296,16 @@ PUT /api/queue/group/{group_id}/status
 6. 用户没要求分组却被合并了，用 `python tools/ungroup_publish.py --dir data/<日期> [--group <group_id>] [--apply]` 拆开：删 JSON 里的分组字段、清队列的 `group_id`/`group_order`、自动备份队列库（默认只预演）。
 7. 拆错了（或用户本来就要求过分组）用 `python tools/restore_publish_groups.py --from <被拆之前的那份备份库> [--group <group_id>] [--apply]` 还原：队列与投稿 JSON 的分组字段按备份原样写回。
 
+## 5.4 分析/投稿 JSON 的 ai_source 字段
+
+| JSON 字段 | 类型 | 必填 | 说明 |
+|-----------|------|------|------|
+| `ai_source` | string | 是 | 成图首图所用 AI 通道。按实际生图通道填写：GPT/gpt-image → `ChatGPT`，Gemini → `Gemini`，Seedream → `Seedream`，Seedream 首图 → Gemini 重画的混合流程取首图 `Seedream`，其他按实际通道名如 `MiniMax`、`MOSS`。Agent 手写或生成分析/投稿 JSON 时都必须写入该字段 |
+
+分析阶段按任务所选的首图通道预填，无法确定时写空字符串。这个字段不表示系统识别出了输入图片的创作来源。若后续改用其他通道，投稿前须按实际首图更新。
+
+`publish_server` 会把 JSON 原样作为 `metadata` 返回给发布插件，不做改写；该字段和 `pixiv_tags` 等元数据一起随队列记录保存，供投稿端读取。旧记录缺少该字段时仍可读取。
+
 ---
 
 ## 油猴脚本使用示例（Blob 方式）

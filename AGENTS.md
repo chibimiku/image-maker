@@ -19,6 +19,10 @@
 - 入队走既有流程（拖图/拖 JSON、`publish_server.add_json_to_queue`、当日批量脚本都可以），`publish_server` 会从 JSON 读出这两个字段写进队列的 `group_id` / `group_order` 列（GUI 有「分组」列可改；服务启动时也会从老记录的 `metadata` 回填 —— 所以拆组必须同时改 JSON，否则重启会被回填回去）。
 - 发布端契约：插件拉 `GET /api/queue/latest-pending`，`data.group_id` 非空就按 `data.group_items`（已按 `group_order` 排好）一次性把整组交上去；默认整组已被占位成 `uploading`，发完用 `PUT /api/queue/group/{group_id}/status` 收尾。字段细节与插件示例见 `docs/publish_server_api.md` 5.1–5.3。
 
+## 分析/投稿 JSON 的 ai_source 字段
+
+- Agent 手写或生成分析、投稿 JSON 时必须带 `ai_source`，按首图实际生图通道填写（GPT/gpt-image → `ChatGPT`，Gemini → `Gemini`，Seedream → `Seedream`，Seedream 首图 → Gemini 重画的混合流程取首图 `Seedream`，其余按实际通道名如 `MiniMax`/`MOSS`）。
+
 ## AIGC2D 生图参考图上传授权
 
 我授权将我在本项目中明确指定为生图参考的原始图片上传到 `https://new.aigc2d.com`（AIGC2D），仅用于完成我请求的生图任务。

@@ -12,6 +12,7 @@ from utils.styles import style_prompt, style_ref_image, ref_image_valid, build_r
 from utils.style_ref_widget import StyleRefModeCombo
 from utils.output_isolation import resolve_output_target
 from utils.age_limit import ensure_age_limit
+from utils.ai_source import ai_source_for_generation
 
 class BatchAnalyzerWidget(QWidget):
     quick_export_requested = pyqtSignal(list)
@@ -543,11 +544,23 @@ class BatchAnalyzerWidget(QWidget):
             self.add_failed_image(image_path)
         else:
             self.log_msg(f"[线程-{worker_id}] ✅ 分析完成: {os.path.basename(image_path)}")
+            generate = (self.auto_gen_orig_cb.isChecked() or self.auto_gen_ref_cb.isChecked()) and not self.save_to_source_dir_cb.isChecked()
+            # 保存与生图使用同一份配置，只将来源展示名写入 JSON。
+            try:
+                if generate:
+                    self.save_img_cfg()
+                img_config = self.get_img_config()
+                _, _, model_name, api_type = img_config
+            except Exception as exc:
+                self.log_msg(f"⚠️ 无法读取生图配置，仅保存分析结果 ({type(exc).__name__})")
+                img_config = None
+                model_name = api_type = ""
+            result_json["ai_source"] = ai_source_for_generation(model_name=model_name, api_type=api_type)
             output_json_path = self.save_result(result_json, image_path)
             if output_json_path:
                 self.current_run_json_paths.append(output_json_path)
-            if (self.auto_gen_orig_cb.isChecked() or self.auto_gen_ref_cb.isChecked()) and not self.save_to_source_dir_cb.isChecked():
-                self.generate_images(result_json, analysis_json_path=output_json_path)
+            if generate and img_config is not None:
+                self.generate_images(result_json, img_config, analysis_json_path=output_json_path)
             self.remove_failed_image(image_path)
         self.current_index += 1
         self.update_progress()
@@ -785,10 +798,8 @@ class BatchAnalyzerWidget(QWidget):
             self.log_msg(f"❌ 保存结果时出错: {e}")
             return ""
 
-    def generate_images(self, result_json, analysis_json_path=None):
-        self.save_img_cfg()
-        
-        img_base_url, img_key, model_name, api_type = self.get_img_config()
+    def generate_images(self, result_json, img_config, analysis_json_path=None):
+        img_base_url, img_key, model_name, api_type = img_config
         if not img_key:
             self.log_msg("⚠️ 生图 API Key 为空，跳过图片生成")
             return

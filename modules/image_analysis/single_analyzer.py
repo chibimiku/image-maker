@@ -40,6 +40,7 @@ from utils.analysis_fallback import (
 from utils.output_isolation import resolve_output_target
 from utils.age_limit import (AGE_LIMIT_DEFAULT, AGE_LIMIT_FIELD, ensure_age_limit,
                              normalize_age_limit)
+from utils.ai_source import ai_source_for_channel
 from modules.image_analysis.dir_batch_selector import DirectoryBatchSelectorDialog
 from modules.image_analysis.official_generation import (
     AnalysisOfficialImageWorker, LABELS as ANALYSIS_OFFICIAL_CHANNELS, prepare_analysis_generation,
@@ -4879,6 +4880,10 @@ class SingleAnalyzerWidget(QWidget):
         else:
             save_dir = os.path.join('data', date_str)
             base_filename = f"{now_str}-{safe_task_hash}-{safe_title}"
+
+        # 这份分析 JSON 后续用来生图/投稿；按本次任务所选生图通道标注首图 AI 来源
+        # （Seedream → Gemini 这类多 AI 流程取首图 Seedream）。
+        result_json["ai_source"] = ai_source_for_channel(task_options.get("channel"))
 
         # 测试模式下把 data/<日期>/ 的产出改道到 data/test-result/<日期>/ 并加前缀，
         # 避免测试假数据（hash_0 / task_00 / test_hash…）混进真实产出目录
