@@ -40,6 +40,9 @@
     "eyes": "Hood the top of the iris with a soft dark crescent and a few short lashes. Let that crescent pass into a broad, low-contrast lower glow, with one or two tiny soft reflections. Keep the lower lid almost lost in the pale skin light."
   },
   "sheya-style": {
+    "auto_face": {
+      "eyes": "For a relaxed eye, keep the upper lid low and nearly straight. Taper the taut lash into a pointed outer wedge above a fine lower edge. Adapt the opening to the expression. Fit a dark pupil into the cool upper iris and separate a few angular facets and hard light points in the bright lower half."
+    },
     "skin": "Design the face and hand in clean, sharply separated colour planes. Use a cool clear key plane, restrained peach cheek colour, decisive blue-violet shade and a small angular nose light within the requested complexion.",
     "eyes": "Use a narrow angular eyelid with an extended swept outer point, a taut upper lash wedge and a fine lower edge. Fit a dark pupil into the cool upper iris. Across the bright lower half, keep a few shallow angular colour facets and tiny hard light points sharply separated."
   },
@@ -49,6 +52,7 @@
     "scene": "Paint the setting as interlocking opaque mineral-pigment planes and rhythmic silhouettes. Set quiet warm paper beside deep olive structure lines and broken warm-pigment patches. Simplify distant shapes, group hair into broad masses with short dry highlights, and give cloth clean pigment shadows and fine lines at hems and overlaps."
   },
   "tid": {
+    "auto_face": {},
     "skin": "Use bright matte cel planes and brief soft transitions, a restrained peach cheek note, and thin warm line accents around the nose and jaw. Keep the key plane clear in the requested complexion and avoid deepening the face to match the background.",
     "eyes": "Use an arcing tapered upper line with a few short lashes and an open lower edge. Draw a clearly readable iris ring and pupil with fine internal strokes and a small light area below. Keep the marks compact and line-led, with only a few tiny bright reflections."
   },
@@ -109,6 +113,10 @@
     "eyes": "Use very fine tinted upper linework and a delicate lower rim. Keep a readable fine iris boundary through the pale glaze. Layer a slightly deeper head of colour over a luminous lower section, with a few small separated clean reflections at its edge."
   },
   "ha9siro-luminous": {
+    "auto_face": {
+      "eyes": "Use fine tapered upper lashes. Scatter tiny irregular crystal glints within the shaded iris, preserving its requested hue and the visibility of each eye in this view.",
+      "hair": "Trace overlapping locks with narrow rim light, splitting the brightest reflections into short prismatic streaks along existing strands."
+    },
     "skin": "Keep local facial planes readable within chromatic darks and let narrow cool, violet or warm reflected strokes follow the side planes. Avoid a uniform coloured cast across the face and reserve the brightest prismatic points for edges and eyes.",
     "eyes": "The reference shows part of one eye through the fringe. Use its fine upper lash taper and tiny high-contrast prismatic points within a shaded iris. Keep the requested amount of eye visible and use sharp local glints within the iris hue wherever the framing allows."
   }

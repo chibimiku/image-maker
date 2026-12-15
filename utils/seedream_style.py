@@ -303,6 +303,9 @@ def build_seedream_style_request(styles, style_name, content, content_images, *,
                detail_reference_paths(detail_entry, reference, grayscale_roles=("face_eyes", "hair")))
     content_count = len(images)
     expanded = not content_count and profile.get("expanded_reference_scope") is True
+    auto_face = (not content_count and not hybrid_base and plan["requested"] == "auto"
+                 and style_sample == "preset" and any(item["role"] == "face_eyes" for item in details))
+    face_rules = defaults.get("auto_face") if auto_face else None
     roles = [
         f"Image {index}: content reference. Use it as assigned by the request."
         for index in range(1, content_count + 1)
@@ -341,6 +344,19 @@ def build_seedream_style_request(styles, style_name, content, content_images, *,
             "and the number, position and kind of ponytails, braids or buns unless the request changes them. "
             "Use the style images for the drawing and painting treatment."
         )
+    elif face_rules is not None:
+        portrait_defaults = {**defaults, **face_rules}
+        if profile.get("hair_rendering_prompt"):
+            portrait_defaults["hair"] = profile["hair_rendering_prompt"]
+        portrait_details, portrait = _portrait_guides(profile, portrait_defaults, True)
+        design_rule = (
+            "Build the character from the requested scene. Draw the face anew at the requested "
+            "position, head turn and tilt. Aim the eyes at the requested target independently of "
+            "the reference gaze. Adapt lid curves and iris shapes to that view and expression. "
+            "Keep the specified hair and eye colours, hair length, texture, parting, forehead and "
+            "eyebrow visibility, and the number, position and kind of ponytails, braids or buns. "
+            "Apply fringe brushwork only where the chosen hairstyle has a fringe."
+        )
     else:
         design_rule = (
             "Build the character from the requested scene. Keep its hair and eye colours, hair length, "
@@ -365,8 +381,7 @@ def build_seedream_style_request(styles, style_name, content, content_images, *,
     if not content_count:
         scene_style = str(profile.get("scene_rendering_prompt") or defaults.get("scene") or "").strip()
         signature = str(profile.get("drawing_signature", features.get("drawing_signature")) or "").strip()
-        if (signature and not hybrid_base and plan["requested"] == "auto" and style_sample == "preset"
-                and any(item["role"] == "face_eyes" for item in details)):
+        if signature and auto_face:
             compact_roles = [f"Image {i}: {_DETAIL_ROLES[item['role']]}."
                              for i, item in enumerate(details, 1)]
             works = _additional_works(profile, features, reference)

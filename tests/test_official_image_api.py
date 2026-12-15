@@ -190,6 +190,39 @@ def test_seedream_drawing_first_is_scoped_to_auto_and_preserves_attachments(tmp_
     assert build() == (before, paths)
 
 
+@pytest.mark.parametrize("name, cue", [
+    ("tid", "arcing tapered upper line"),
+    ("sheya-style", "pointed outer wedge"),
+    ("ha9siro-luminous", "short prismatic streaks"),
+])
+def test_seedream_full_prompt_separates_face_drawing_from_pose(tmp_path, name, cue):
+    ref = tmp_path / "face.png"
+    ref.write_bytes(_png())
+    entry = dict(ref_image=str(ref), prompt_gpt="Fine lines.", reference_details_enabled=True,
+                 reference_detail_crops=[dict(role="face_eyes", box=[0, 0, .5, .5],
+                                              source_sha256=file_hash(ref))])
+    scene = "露额短卷发，红瞳，头向右转，目光落在纸鹤上。"
+
+    def build(images=(), **kwargs):
+        return official.prepare_official_prompt(official.SEEDREAM, scene, list(images), {name: entry}, name, **kwargs)
+
+    prompt, paths = build()
+    manual, baseline = build(style_sample="preset")
+    assert paths == baseline and len(paths) == 2
+    assert prompt.count(scene) == 1 and cue in prompt
+    assert "part of one eye through the fringe" not in prompt
+    assert "forehead and eyebrow visibility" in prompt and "bangs, hair volume" not in prompt
+    guard = "position, head turn and tilt"
+    assert guard in prompt and guard not in manual
+    assert build(hybrid_base=True) == (manual, baseline)
+    assert guard not in build([str(ref)])[0]
+    assert guard not in build(style_sample="full")[0]
+    entry["seedream_generation"] = {"portrait_eye_prompt": "Custom eyes.", "hair_rendering_prompt": "Custom locks."}
+    custom, _ = build()
+    assert "Custom eyes." in custom and cue not in custom
+    assert "Custom locks." in custom
+
+
 def test_seedream_supplement_order_integrity_and_manual_override(tmp_path):
     from utils.style_generation import seedream_record
     ref = tmp_path / "primary.png"

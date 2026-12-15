@@ -21,3 +21,11 @@ For a new scene, the preset's full image guides the painted structure. The brief
 - `reference_detail_crops` overrides the enabled crop list for Seedream text-to-image requests. Use the same hash-bound crop format as the shared preset. Material crops retain their colour, face and hair crops use grayscale, and the full reference stays last.
 
 A preset that disables style images receives its text treatment and no preset image attachments. A request with user images stays in edit mode. Its first attachment is the complete user image, and the new scene and portrait instructions are omitted.
+
+## Automatic face guidance
+
+In `portrait-rendering.json`, an `auto_face` object opts a full-length preset into separate instructions for head position, gaze and hair visibility. An empty object keeps the existing portrait treatment (TID). Sheya overrides the eyelid strokes for relaxed eyes. Ha9siro describes prismatic iris and hair highlights without treating the reference's obscured eye as part of the design. Local `portrait_eye_prompt` and `hair_rendering_prompt` take priority over these automatic cues.
+
+This applies only to automatic Seedream generation with a face crop and no user images. Select `preset` to reproduce the previous full prompt. Manual sampling, hybrid generation, edits and the five existing drawing-signature presets keep their previous behavior.
+
+The December 2026 paper-crane comparison used one first result per variant across five presets. Shortening every prompt reduced visible differences between several styles. Adding five cues recovered some highlights but sometimes changed the requested hairstyle or gaze. Keep the full prompts and existing reference sets. The scoped changes above address conflicting instructions. Their visual effect has yet to be measured separately.
