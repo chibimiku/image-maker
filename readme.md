@@ -2,6 +2,42 @@
 
 > 开发/改动代码前，建议先阅读项目根目录的 `AGENTS.md`（模块索引与改动入口说明）。
 
+## Nano Banana 3 直接生图 CLI
+
+从仓库根目录执行。预览会校验素材和参数，去掉 `--dry-run` 后才会提交收费请求。
+
+```powershell
+.\.venv\Scripts\python.exe tools/nano_banana_gen.py --prompt "图1提供建筑轮廓，图2提供配色，画雨中的街景" --image "refs/street.jpg" --image "refs/palette.png" --aspect-ratio 2:3 --dry-run
+```
+
+省略 `--image` 可纯文字生成。长提示词用 `--prompt-file scene.txt` 读入整份 UTF-8 文件。用 `--list-styles` 查预设，`--style <预设名>` 会按 Gemini 画风策略在素材后追加画风参考。自定义指令顺序为 `--instructions`、正文、图片、`--post-instructions`。
+
+每张使用不同素材、提示词或输出目录时，可把任务保存成 UTF-8 JSON 对象或数组。相对路径从运行目录解析，旧批次的 `run_nano5.py` 任务 JSON 可以直接传入。
+
+```json
+[
+  {
+    "id": "street",
+    "instructions": "水彩画",
+    "prompt": "图1提供建筑轮廓，图2提供配色，画雨中的街景",
+    "images": ["refs/street.jpg", "refs/palette.png"],
+    "post_instructions": "保留街道转弯处的透视",
+    "aspect_ratio": "2:3",
+    "output_dir": "data/example/street"
+  },
+  {"id": "lake", "prompt": "雪后的湖面", "resolution": "2K", "aspect_ratio": "3:2"}
+]
+```
+
+```powershell
+.\.venv\Scripts\python.exe tools/nano_banana_gen.py --plan jobs.json --timeout 1800 --dry-run
+```
+
+- 可重复传 `--plan`。所有任务先校验再顺序提交。单项请求失败时继续执行后续项。重跑时请只选失败项，已成功的任务不会自动跳过。
+- `--model`、`--resolution`、`--aspect-ratio`、`--output-dir`、`--prefix` 会覆盖任务中的同名字段（JSON 用下划线）。默认使用 `gemini-nano-banana-3`、`2K`、`auto`，保存到 `data/<日期>/nano-banana/`，前缀默认取 `id`。任务可另写 `style` 和 `style_sample`。
+- 配置从 `conf/config.json` 的 `apis.aigc2d` 和项目环境变量读取，支持 `--config`。直连 `https://new.aigc2d.com`，不启动 GUI 或 Seedream。超时沿用配置，`--retry-limit` 默认 0，开启重试可能重复计费。
+- 标准输出为 JSON，日志走 stderr。预览检查 `results[].reference_images`，正式执行读取 `saved_files` 和各项 `results`。退出码 0 表示成功，1 表示有任务失败，2 表示参数或预检错误。投稿仍按原流程单独执行。
+
 ## 多图画风提取、报告与续训
 
 「多图画风提取」首次默认 5 轮、每轮检查 4 张图，支持导入外部 Agent 的筛图清单、三路测试生图、十二维视觉比较、观察报告后手动选版本及从指定结果续训。打开已有结果后默认新增 3 轮，例如已有 3 轮时继续第 4–6 轮。每次运行使用独立目录，并保留旧终审候选供比较。

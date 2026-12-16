@@ -40,9 +40,15 @@
 - 画风文本优先用 `seedream_generation.style_prompt`，纯文字预设可用 `text_style_prompt`。组装器会加载 `prompts/seedream/` 的预设条款，并自动带入眼形、眼白、高光、发丝、衣料、光色和可选装饰中该画风已有的内容。正文明确主体、构图、姿势、发瞳色、扎发结构、服装与穿戴状态。文生图时，默认设计只补正文未指定的细节，例如 Tinkle 的齐直刘海和 Sakura Shiori Crystal 的透明礼鞋。带素材时素材与正文决定现有设计和编辑范围。
 - `--size` 可覆盖 App 保存的尺寸。Agent 请求默认发送 JSON 布尔值 `"watermark": false`，用户本次明确要求才加 `--watermark`；App 由「设置 → 官方接口」的水印选项控制。凭据由本机配置或 `ARK_API_KEY` 读取。
 
+## 直接调用 Nano Banana 3（Gemini 单模型）
+
+- 用户指定「直接 Nano Banana 3」「Nano Banana 3 多参考图」「只用 Gemini」或指定 `nano_banana_gen.py` 时，从仓库根目录运行 `.\.venv\Scripts\python.exe tools/nano_banana_gen.py --prompt "<本次场景及各图用途>" --image "<素材1>" --image "<素材2>" --aspect-ratio 2:3 --dry-run`。纯文字可省略全部 `--image`。检查预览后去掉 `--dry-run` 正式执行，按 `saved_files` 逐张内嵌交付，投稿 JSON 写 `ai_source: "Gemini"`。这条路径无需 Seedream、头脸框、PyQt 或临时 Python 脚本。
+- `--image` 按传入顺序编号。选预设先查 `--list-styles`，再传 `--style "<预设>"`，自动把画风图附在素材后。自定义画风可用 `--instructions`，图后补充用 `--post-instructions`。默认模型 `gemini-nano-banana-3`、分辨率 `2K`、比例 `auto`、失败不自动重试。
+- 每张图参数不同时，用 `--plan "<任务.json>"` 代替 `--prompt` 与 `--image`，可重复传入或传 JSON 数组。兼容旧 `run_nano5.py` 的单张任务 JSON。只选本轮要生成的版本，部分失败只重跑失败项。字段与示例见 `readme.md` 的 Nano Banana 3 小节。
+
 ## Seedream 与 Gemini 混合生图
 
-- 用户在本项目说「混合 SD+Gemini」「混合 SD+Nano Banana 3」或「用 Nano Banana 3 接口画」时，使用这条路径。这里的 SD 指 Seedream。用户明确说只用 Gemini 或要求对照单模型时，直接调用指定的单模型。
+- 用户在本项目说「混合 SD+Gemini」「混合 SD+Nano Banana 3」或沿用原约定「用 Nano Banana 3 接口画」时，使用这条路径。这里的 SD 指 Seedream。明确要求直接调用、多参考图直出或对照单模型时，优先按上面的单模型入口执行。
 - App 从 `app.py` 进入「生图 → 官方接口生图 → Seedream → Nano Banana 3」。写场景、选画风并按顺序添加原始素材。点「生成 Seedream 首图」，再点「框选头脸并用 Gemini 重画」。框入头顶、刘海、两侧发际线和下巴，避开手、衣服和大块背景。
 - 「图片分析 → 单图内容分析」的生图通道也支持 Seedream 和 Seedream → Nano Banana 3。可用分析产出的原始或优化提示词自动生图，也可分析后手动点生图。选择混合通道时，Seedream 首图完成后会弹出头脸选框，确认后继续 Gemini。
 - CLI 用项目 Python 执行 `tools/seedream_gen.py --hybrid --style "<预设>" --prompt "<本次场景>"`。有素材时按需重复加 `--image`。先用 `--dry-run` 校验。省略 `--head-box` 时只生成首图，从 `seedream_file` 读取并查看它。选定框后，沿用原 `--style`、正文和素材，再加 `--seedream-image "<首图>" --head-box <左> <上> <右> <下>` 继续第 2 步。坐标用首图宽高归一化到 0–1。已经知道框时，可以在首次调用直接传 `--head-box` 连跑两步。
@@ -61,6 +67,8 @@
 - 表情属于本次场景。由画风预设负责眼形、睫毛、虹膜和线条画法。用户指定表情，或编辑只涉及其他部位时，沿用用户的要求。预览请求时核对每个人的视线、眼睛开合和嘴部是否有明确分工，以及是否互相矛盾。
 
 ## 在本目录请求 GPT 画图或编辑
+
+- 旧配置缺少 `apis.aigc-2d-gpt` 且未配置 `gpt_image_workflow` 时，若本次沿用 AIGC2D 同站共享密钥，可仅在本次 PowerShell 进程设置 `$env:IMAGE_MAKER_AIGC_2D_GPT_BASE_URL='https://new.aigc2d.com/v1'` 和 `$env:IMAGE_MAKER_AIGC_2D_GPT_ENV_SLUG='aigc2d'`，再运行下方 GPT CLI，显式传模型并先 `--dry-run`。无需复制主配置或把密钥写入 JSON。已配置专用密钥的项目沿用原设置。
 
 - 用户说“使用 GPT 接口画图……”时，实际运行项目入口并交付生成文件。以下命令均从仓库根目录用项目 Python 执行（Windows 为 `.\.venv\Scripts\python.exe`）。历史实验脚本仅用于复现实验。
 - **从文字画新图**：`tools/gpt_image2_gen.py --app-settings --mode generate --prompt "<本次场景>" --json`。入口读取 GPT 生图页保存的站点、模型、画风、尺寸、画质和格式。用当次指定的 `--site`、`--style`、`--model`、`--size` 或 `--quality` 覆盖对应项。用 `--list-styles` 核对预设名。aigc2d 的模型名跟随令牌分组：当前目录实测为 `--site new.aigc2d --model gpt-image-2.6-sunburst-c`，若配置为无后缀名且服务端拒绝，先用同站点 `--list-models` 核对，按可见的同款名称重试。凭据由项目读取。用 `--dry-run` 可预览，实际交付以正式调用的 `saved_files` 为准。
