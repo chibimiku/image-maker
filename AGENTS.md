@@ -15,6 +15,7 @@
 - 用户明确要求分组时才写这两个字段，格式：
   `{ "group_id": "duo-lolita-0714", "group_order": 0, "pixiv_tags": ["百合", "..."], "...": "..." }`
   同组共用同一个 `group_id`（建议 `<主题>-<MMDD>`，只用字母、数字、`-`、`_`，因为它会出现在 URL 路径里）；每张的 `group_order` 从 0 递增，0 是第一页/封面，序号不要重复、不要留空。只写 `group_id` 没写 `group_order` 时按 0 处理，同序按入队顺序排。
+- **单组 60MB 上限（2026-12-16 起）**：分组前先按实际上传图（优先 `chichipui_image_path` 的 WebP 变体，没有变体就用原图）累计字节数，**一组总大小不得超过 60,000,000 字节**；宁可少几张，不能等网站上传时才超 60M。若超过，就按原 `group_order` 顺序自动切成多个带编号的组：`<基础 group_id>-1`、`<基础 group_id>-2`…，组名相应加 `（1/N）`、`（2/N）`…；每组总大小 ≤60MB 且各自的 `group_order` 从 0 重新开始，0 是该组封面，组内顺序与原顺序一致。切分必须同时改队列和投稿 JSON 的分组字段（否则服务启动会从旧 JSON 回填），并记录各组字节数、页数和 `split_from`。
 - 已经存在的分组不许动：用户要求过的、或已经按组发出去的（`uploaded`/`uploading`），一律不许拆。拆组工具只用于「用户没要求却被合并」的批次：`python tools/ungroup_publish.py --dir data/<日期> [--group <group_id>] [--uuid <uuid>] [--apply]`（默认预演，`--apply` 才落盘；删 JSON 的 `group_id`/`group_order`/`group_index`、清队列 `group_id` 并把 `group_order` 归 0、自动备份队列库）。**拆错了**就用 `python tools/restore_publish_groups.py --from <备份库> [--group ID] [--uuid U] [--apply]` 从备份把分组原样写回队列和 JSON。两个工具都只碰分组字段，不动图、不动上传状态、不动其它 JSON 内容。
 - 入队走既有流程（拖图/拖 JSON、`publish_server.add_json_to_queue`、当日批量脚本都可以），`publish_server` 会从 JSON 读出这两个字段写进队列的 `group_id` / `group_order` 列（GUI 有「分组」列可改；服务启动时也会从老记录的 `metadata` 回填 —— 所以拆组必须同时改 JSON，否则重启会被回填回去）。
 - 发布端契约：插件拉 `GET /api/queue/latest-pending`，`data.group_id` 非空就按 `data.group_items`（已按 `group_order` 排好）一次性把整组交上去；默认整组已被占位成 `uploading`，发完用 `PUT /api/queue/group/{group_id}/status` 收尾。字段细节与插件示例见 `docs/publish_server_api.md` 5.1–5.3。

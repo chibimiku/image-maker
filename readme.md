@@ -2,6 +2,10 @@
 
 > 开发/改动代码前，建议先阅读项目根目录的 `AGENTS.md`（模块索引与改动入口说明）。
 
+## 马赛克打码工具（Windows 桌面小工具）
+
+双击根目录的 [打开马赛克工具.bat](打开马赛克工具.bat) 启动（支持拖入图片）。手动拖框打码、Ctrl+Z 撤销/重做、保存前自动备份到 `mosaic_backups/` 并原子写入，另带 NudeNet 320n 本地自动识别性器官功能。详细用法、快捷键与备份规则见 [docs/mosaic_studio.md](docs/mosaic_studio.md)。
+
 ## Nano Banana 3 直接生图 CLI
 
 从仓库根目录执行。预览会校验素材和参数，去掉 `--dry-run` 后才会提交收费请求。

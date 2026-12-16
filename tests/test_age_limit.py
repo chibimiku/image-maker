@@ -74,6 +74,22 @@ def test_refine_prompt_carries_input_level_and_output_field():
     assert '"age_limit": "<all | r-15 | r-18 | r-18g>"' in prompt
 
 
+def test_r15_is_max_for_non_explicit_content_in_prompts():
+    from utils.prompt_loader import read_prompt_file
+    step1 = read_prompt_file("style-analy.md")
+    assert "the maximum rating when there is" in step1
+    assert "no direct genital exposure and no explicit sexual act" in step1
+    assert 'do not raise' in step1 and 'non-explicit lingerie' in step1
+    refine = read_prompt_file("refine-desc.md")
+    assert "没有直接露出性器官、没有明确性行为的内容最高只判 r-15" in refine
+    assert "不要写 r-18" in refine
+    system = read_prompt_file("refine-desc-system.md")
+    assert "maximum rating is r-15 when there is no direct genital" in system
+    assert "do not use r-18" in system
+    assert "非露骨上限" in describe_age_limit("r-15")
+    assert "直接露出性器官或明确性行为" in describe_age_limit("r-18")
+
+
 def _response(content):
     return SimpleNamespace(choices=[SimpleNamespace(
         finish_reason="stop", message=SimpleNamespace(content=content, refusal=None))])

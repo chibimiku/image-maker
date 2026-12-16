@@ -66,6 +66,7 @@ nox/
 *.bak
 *.backup
 *.bak-*
+mosaic_backups/
 
 # 数据库文件（常见本地开发用）
 *.sqlite3

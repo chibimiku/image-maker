@@ -79,10 +79,13 @@ GET /api/queue/latest-pending?platform={pixiv|chichipui}
 | `platform` | string | 否 | `pixiv` | 指定平台：`pixiv` 或 `chichipui` |
 | `claim` | string | 否 | `auto` | `auto`：只有多图组才把整组置为 `uploading`；`always`：单张也占位；`never`：只返回状态 |
 | `with_base64` | string | 否 | `1` | `1`：组员都带 `image_base64`；`0`：`group_items` 不带 base64，图按 uuid 走 `/image` 拉 |
+| `wait_group_stable` | string | 否 | chichi-pui 为 `1`，其他平台为 `0` | chichi-pui 分组领取前等成员列表稳定；设 `0` 可关闭 |
+| `group_check_seconds` | number | 否 | `3` | 稳定性检查间隔，范围 0.1–30 秒 |
+| `group_stable_checks` | integer | 否 | `3` | 连续无新组员的检查次数，范围 1–10 |
 
 返回该平台 `status = 'pending'` 的最新一条记录。
 
-**多图同稿**：取到的这条如果带 `group_id`（见文末「分组」），一次把同组**所有还没发完的图**按 `group_order` 一起返回，放在 `data.group_items` 里；响应额外带 `group_id` / `group_size` / `group_claimed`。默认整组占位（状态改 `uploading`），下一次轮询不会把同组另一张当新稿件再发一遍。没有 `group_id` 的稿件响应与旧版完全一致（没有 `group_items`/`group_size` 字段，也不会自动占位）。
+**多图同稿**：取到的这条如果带 `group_id`（见文末「分组」），一次把同组**所有还没发完的图**按 `group_order` 一起返回，放在 `data.group_items` 里；响应额外带 `group_id` / `group_size` / `group_claimed`。默认整组占位（状态改 `uploading`），下一次轮询不会把同组另一张当新稿件再发一遍。chichi-pui 默认每 3 秒检查一次组员列表，连续 3 次无新增成员才返回整组；chichi-pui 单张也默认原子占位，多个标签页同时拉取时只有一个请求能领取成功。可用 `claim=never` 关闭占位（不建议自动投稿插件使用）。没有 `group_id` 的稿件响应字段维持原样。
 
 服务启动时检查所有未完成记录的图片文件。缺图记录的 `pending` / `uploading` 平台标为 `error`，已上传平台状态保持。取待上传任务时也会检查文件；缺图、空文件或无法读取的记录自动标错并跳过，同一次请求继续寻找下一条有效图片。组员里只有缺图那一张被标错，同组其余图照发。
 
@@ -285,6 +288,8 @@ PUT /api/queue/group/{group_id}/status
 | `group_index` | int | 旧写法别名，`group_order` 缺省时才用 |
 
 入队时从 JSON 读入并写进队列表的 `group_id` / `group_order` 列（GUI 多出「分组」列，可直接改）。服务启动时会把库里老记录的分组字段从各自的 `metadata` 回填。
+
+**单组 60MB 上限**：同一组一次提交到站点的实际图片总大小不得超过 60,000,000 字节（按 `chichipui_image_path` 变体优先、无变体用原图）。分组前先计算；超过时按原 `group_order` 顺序自动拆为 `<group_id>-1`、`<group_id>-2`…，组名加 `（1/N）`、`（2/N）`…，每组 `group_order` 从 0 重新开始且总大小 ≤60MB。拆分必须同时更新队列和投稿 JSON 的分组字段，并保留 `split_from`、各组页数和字节数。
 
 发布契约：
 

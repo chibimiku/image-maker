@@ -14,6 +14,7 @@ import logging
 import mimetypes
 import re
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -721,6 +722,13 @@ def api_latest_pending():
     col = "pixiv_status" if platform == "pixiv" else "chichipui_status"
     claim_mode = _claim_mode(request.args.get("claim"))
     with_base64 = _flag_arg(request.args.get("with_base64"), True)
+    # Chichi-pui 的多个标签页共享同一队列：领取单张也必须先占位，避免两个标签页
+    # 在上传前同时拿到同一条。分组先等列表稳定，给连续入队留出窗口。
+    if platform == "chichipui" and claim_mode == "auto":
+        claim_mode = "always"
+    stable_wait = platform == "chichipui" and _flag_arg(request.args.get("wait_group_stable"), True)
+    interval = max(0.1, min(request.args.get("group_check_seconds", default=3, type=float) or 3, 30))
+    stable_checks = max(1, min(request.args.get("group_stable_checks", default=3, type=int) or 3, 10))
 
     db = get_db()
     while True:
@@ -734,6 +742,27 @@ def api_latest_pending():
             continue
 
         group_id = str(row["group_id"] or "").strip() if "group_id" in _row_keys(row) else ""
+        if group_id and stable_wait:
+            # 首次快照后每 interval 秒重查；连续 stable_checks 次成员集合未变化才继续。
+            def snapshot():
+                return tuple((r["uuid"], r["group_order"]) for r in _group_member_rows(db, group_id, col))
+            previous = snapshot()
+            stable = 0
+            while stable < stable_checks:
+                time.sleep(interval)
+                current = snapshot()
+                if current == previous:
+                    stable += 1
+                else:
+                    previous, stable = current, 0
+            # 等待期间可能被另一个标签页领取；仅在仍 pending 时领取原组。
+            current_row = db.execute(
+                f"SELECT * FROM publish_queue WHERE uuid = ? AND {col} = 'pending'", [row["uuid"]]
+            ).fetchone()
+            if not current_row:
+                continue
+            row = current_row
+            group_id = str(row["group_id"] or "").strip()
         members = _group_member_rows(db, group_id, col) if group_id else [row]
 
         items = []
@@ -753,10 +782,15 @@ def api_latest_pending():
         claimed = claim_mode == "always" or (claim_mode == "auto" and len(items) > 1)
         if claimed:
             now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            db.executemany(
-                f"UPDATE publish_queue SET {col} = 'uploading', updated_at = ? WHERE uuid = ? AND {col} = 'pending'",
-                [[now, item["uuid"]] for item in items],
-            )
+            changed = 0
+            for item in items:
+                changed += db.execute(
+                    f"UPDATE publish_queue SET {col} = 'uploading', updated_at = ? WHERE uuid = ? AND {col} = 'pending'",
+                    [now, item["uuid"]],
+                ).rowcount
+            if changed != len(items):
+                db.rollback()
+                return jsonify({"code": 1, "message": f"item already claimed for {platform}", "data": None})
             db.commit()
             for item in items:
                 item[col] = "uploading"
