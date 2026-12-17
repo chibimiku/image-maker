@@ -5,16 +5,16 @@ description: 从 data/char 读取角色设定与三视图，按用户场景生�
 
 # 按既定角色设定生图
 
-当用户点名 `data/char` 中的角色、要求使用项目角色，或要求按角色设定出图时使用本技能。从 Image Maker 仓库根目录工作。该目录现有「花与宵」角色设定，角色列表以 `data/char/characters.json` 为准，不要把目前两位角色写成目录唯一允许的角色。
+当用户点名 `data/char` 中的角色、要求使用项目角色，或要求按角色设定出图时使用本技能。从 Image Maker 仓库根目录工作。该目录按 `data/char/<category>/<asset_dir>/` 存放角色资产，角色列表以 `data/char/character_index.json` 为准；每条记录的 `profile_file` 指向完整档案（如 `data/char/characters.json` 或 `data/char/girls-guro/characters.json`），不要把当前角色写成目录唯一允许的角色。
 
 ## 读取角色资料
 
-1. 读取 `data/char/README.md` 与 `data/char/characters.json`，按角色的 `id`、中文名或罗马字确定人物。需要保持关系、性格或场景连续性时，再读 `setting`、`relationship`、`personality`、`habit`、`secret` 等字段。
-2. 逐位检查 `data/char/<asset_dir>/`。角色目录里的三视图是身体比例、脸型、发型、发色、瞳色与整体身份的视觉锚点；不要只看 JSON 摘要而遗漏图中可见特征。需要时打开全身三视图核对正侧背面。
-3. 依据场景和用户指定的穿着，从 `characters.json` 的服装字段及 `data/char/prompts/` 对应提示词中选一套，再使用该角色对应的服装设定图。不要把三视图里的默认服装误当作所有场景都必须穿的衣服。
+1. 读取 `data/char/README.md`、`data/char/character_index.json` 与目标分类的 `README.md`；按角色的 `id`、中文名、罗马字或触发词确定人物，再读取该索引条目的 `profile_file`（例如 `data/char/characters.json` 或 `data/char/girls-guro/characters.json`）。需要保持关系、性格或场景连续性时，再读对应档案里的 `setting`、`relationship`、`personality`、`habit`、`secret` 等字段。
+2. 按角色记录里的 `category` 与 `asset_dir`，逐位检查 `data/char/<category>/<asset_dir>/`。角色目录里的三视图是身体比例、脸型、发型、发色、瞳色与整体身份的视觉锚点；不要只看 JSON 摘要而遗漏图中可见特征。需要时打开全身三视图核对正侧背面。
+3. 依据场景和用户指定的穿着，从目标角色档案的服装字段及对应提示词中选一套，再使用该角色对应的服装设定图。不要把三视图里的默认服装误当作所有场景都必须穿的衣服。
 4. 双人或多人场景分别读取每个角色的资料和素材。共享服装或成对场景可以检查 `shared/`，并结合 `shared_jk`、`relationship` 里的配色和关系锚点；不需要的角色不要加入画面。
 
-目录的已知结构包括：`wen-wantang/`、`shen-qingqian/` 各自的三视图及 Lolita、日常、居家设定图，`shared/` 的双人封面与夏冬制服图，`prompts/` 下各图对应的提示词，以及 `generation-manifest.json` 的素材文件、来源和画面参数记录。以当前文件实际存在内容为准；新增角色优先使用 `characters.json` 中的 `asset_dir`，不要硬编码只支持上述两个目录。
+角色资产按二级分类组织：`data/char/<分类>/<角色目录>/`。当前分类为 `girls-daily`（花与宵）、`girls-guro`（R-18 故事设计角色）与 `girls-game-crossgate`（魔力宝贝 / Cross Gate）。`girls-daily` 的档案在根目录：`data/char/characters.json` 与 `data/char/README.md`；`girls-guro` 的档案在 `data/char/girls-guro/characters.json` 与 `data/char/girls-guro/README.md`；`girls-game-crossgate` 的档案在 `data/char/girls-game-crossgate/characters.json` 与 `data/char/girls-game-crossgate/README.md`。档案内相对路径以该档案文件所在目录为基准（索引里的路径为仓库根相对路径）。`girls-daily` 已知结构包括：`wen-wantang/`、`shen-qingqian/` 各自的三视图及 Lolita、日常、居家设定图，`lu-zhiwei/`、`tenkouin-shiki/` 的头像与 lookbook，`data/char/shared/` 的双人封面与夏冬制服图，`data/char/prompts/` 下各图对应的提示词，以及 `data/char/generation-manifest.json` 的素材文件、来源和画面参数记录；各分类的锚图结构见该分类的 `README.md`。以当前文件实际存在内容为准；新增角色优先使用索引/档案中的 `category`、`asset_dir`、`profile_file` 与 `reference_assets`，不要硬编码只支持固定目录。
 
 ## 组合人设与本次输入
 
