@@ -1,0 +1,48 @@
+{
+  "title": "iris-fairy · 地下洞穴冒险示例",
+  "output_root": "data/20261218/iris-fairy-cave-adventure",
+  "style": "tinkle-style",
+  "model": "gemini-nano-banana-3",
+  "aspect_ratio": "2:3",
+  "resolution": "2K",
+  "workers": 4,
+  "states": ["explore", "encounter", "defeat"],
+  "characters": [
+    {
+      "id": "iris_fairy",
+      "name_zh": "艾莉丝·妖精公主",
+      "ref": "data/char/girls-guro/iris_fairy/anchors/turnaround-v1.png",
+      "label": "the adult rainbow fairy princess",
+      "desc": "the adult rainbow fairy princess with luminous pearl-white waist-length wavy hair in half-up twin tails with pastel pink, lavender and sky-blue gradient tips, long inward-curving face-framing sidelocks, large opalescent pink-blue-violet eyes, delicate pointed fairy ears and fair porcelain skin, wearing a pure white short Rococo Sweet Lolita dress with detachable puff sleeves, floral lace, pearl chains, miniature opals, a white satin underbust corset waist cincher with two parallel vertical columns of criss-cross ribbon lacing on the front, short white floral lace gloves, a white multilayered petal skirt with translucent pastel rainbow organza ruffles, rows of white satin bows with pearl-and-opal centers, white over-the-knee stockings with multicolored butterfly and floral prints, white glitter Mary-Jane high heels with rhinestone bows and faceted transparent crystalline heels, and four large translucent iridescent butterfly fairy wings with silver-white rococo filigree veins, opal ornaments and elongated swallowtail tips; she holds a cute fairy-princess wand with a pearl-white shaft, an opalescent heart top, a white ribbon bow and tiny silver fairy wings",
+      "eye_lock": "Her eyes are large opalescent pink-blue-violet.",
+      "weapon": "her cute pearl-white heart-topped fairy wand",
+      "damage": "Her white dress is torn at the hem and sleeve, her lace gloves and stockings smudged, her hair disheveled and one wing slightly nicked."
+    }
+  ],
+  "scenes": [
+    {
+      "id": "01-underground-cave",
+      "name_zh": "地下洞穴",
+      "desc": "A remote damp limestone cavern deep underground: towering stalactites and dripping stone columns, a dark underground stream running between wet black rocks, clusters of glowing blue-green crystals and bioluminescent fungi on the walls, old bones and rusted chains half-buried in the gravel, a thin shaft of pale moonlight falling through a crack in the ceiling far above, cold mist hanging near the water.",
+      "explore": {
+        "iris_fairy": "She hovers just above a narrow rock ledge at the edge of the dark stream, her four wings half-spread and scattering prismatic reflections, holding her wand raised; she looks back over her shoulder toward the tunnel behind her, eyes bright and curious, a playful smile on her lips."
+      },
+      "monsters": [
+        {
+          "id": "01-giant-bats",
+          "name_zh": "洞穴巨蝠群",
+          "desc": "a shrieking swarm of oversized cave bats with ragged leathery wings, red eyes, sharp fangs and matted fur, pouring down from the cavern ceiling in a chaotic cloud",
+          "encounter": "The bats descend from the dark ceiling in a shrieking swarm. She turns in midair with {weapon} raised, wings flaring wide as the beating wings whip her hair, eyes tracking the nearest bat with a fearless grin.",
+          "defeat": "The bat swarm has overwhelmed her: she has dropped onto the wet cavern rocks, {weapon} knocked aside, several bats clinging to her hair and shoulders with wings spread while others circle. {damage} Her wings are bent and dusty, her expression annoyed and dazed, one gloved hand raised weakly to fend them off."
+        },
+        {
+          "id": "02-stone-gargoyle",
+          "name_zh": "石像鬼",
+          "desc": "a towering moss-covered stone gargoyle with folded slate wings, glowing ember eyes, a horned face and long clawed hands, its cracked surface flaking as it awakens",
+          "encounter": "The gargoyle has stepped down from the cavern wall and looms over her, wings half-spread, one clawed hand raised. She faces it on the slippery rocks with {weapon} at the ready, chin lifted, teeth clenched, eyes locked on its ember gaze.",
+          "defeat": "The stone gargoyle has defeated her: she lies pinned on her back on the cavern floor beneath its huge clawed hand, {weapon} broken and cast aside. {damage} She strains uselessly against its weight with a grimace, one wing crushed awkwardly beneath her."
+        }
+      ]
+    }
+  ]
+}
