@@ -8,6 +8,12 @@
 - 交付多张就逐张内嵌，先出图再补说明；`present` 的文件卡片只是额外的打开/下载入口，不能替代正文里的内嵌预览。
 - 实验/对照批次同样处理：成品图按上面的写法显示，调试转储和中间候选不必内嵌。
 
+## 参考资料库（submodule）
+
+- 参考标签 / 图片索引统一放在 git submodule `submodules/image-maker-reference`（`datasets/*.json`，约 962 条记录，注册表 `datasets/library.json`）。本地明文图片在 `media/`（gitignore，不入库），远程只存加密 `archives/*.7z`（密码明文在 `PASSWORD.txt`）；新克隆先 `git submodule update --init submodules/image-maker-reference`，需要图片时再 `python submodules/image-maker-reference/tools/unpack_media.py`。
+- 生图 / 姿势 / 道具 / 禁忌主题请求先查：`python tools/ref_query.py search "<需求>" --kind lesbian|pose|act|prop|taboo --json`，`python tools/ref_query.py prompt <id...> --json` 取英文标签；`search/show --media` 返回本地图片路径。资料页「资料 → tag速查」自动读取 submodule 的 `datasets`，支持“全部数据源”跨库搜索、分级与图片预览。
+- 外部 skill `qwen21-nsfw-pose` 已接入 `scripts/ref_lookup.py`（转发到主仓库 `tools/ref_query.py`）。
+
 ## 投稿 JSON 的分组字段：默认不分组（2026-12-14 起）
 
 - **默认不分组，这是硬口径**：除非用户**当轮主动说明**「这几张分在一组」「作为一次投稿一起发」「同一个作品的多页」，否则每张图都是独立投稿，投稿 JSON 里**不写** `group_id`、也**不写** `group_order`。

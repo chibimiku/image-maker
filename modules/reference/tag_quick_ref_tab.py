@@ -3,17 +3,21 @@
 tag 速查组件（资料 Tab 项）
 ========================
 将自定义 booru 标签组数据（如 Danbooru wiki 的 Tag Group:Sexual Positions）
-固化为 JSON 数据文件（modules/reference/data/*.json），本组件提供本地速查：
-- 树状展示分组层级（体位 / 束缚专有 / 参考分组）
-- 支持按 英文 tag / 中文翻译 / 说明 / 别名 实时过滤
-- 右侧详情面板展示中文翻译、说明、别名与来源
+固化为 JSON 数据文件，本组件提供本地速查：
+- 树状展示分组层级（跨库 / 体位 / 行为 / 道具 / 禁忌主题 / 素材集合）
+- 支持按 英文 tag / 中文翻译 / 说明 / 别名 实时过滤，可切「全部数据源」跨库搜索
+- 右侧详情面板展示中文翻译、说明、别名、分级、相关条目、来源与图片预览
 - 一键复制标签（用于拼 prompt）、一键打开 Danbooru Wiki 来源页
+
+数据默认来自 submodule：submodules/image-maker-reference/datasets
+（若不存在则回退到旧的 modules/reference/data）。
 """
 
 import os
 import json
 import html
 import glob
+from pathlib import Path
 
 from PyQt6.QtCore import Qt, QUrl
 from PyQt6.QtGui import QDesktopServices
@@ -23,7 +27,21 @@ from PyQt6.QtWidgets import (
     QApplication,
 )
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+MODULE_DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SUBMODULE_DATA_DIR = os.path.join(REPO_ROOT, "submodules", "image-maker-reference", "datasets")
+
+
+def default_data_dir():
+    env = os.environ.get("IMAGE_MAKER_REFERENCE_DATASETS")
+    if env and os.path.isdir(env):
+        return env
+    if os.path.isdir(SUBMODULE_DATA_DIR):
+        return SUBMODULE_DATA_DIR
+    return MODULE_DATA_DIR
+
+
+DATA_DIR = default_data_dir()
 
 
 class TagQuickRefWidget(QWidget):
@@ -32,6 +50,8 @@ class TagQuickRefWidget(QWidget):
     def __init__(self, data_dir=None, parent=None):
         super().__init__(parent)
         self.data_dir = data_dir or DATA_DIR
+        # 数据集目录是 <repo>/datasets 时，媒体路径相对于 <repo> 根目录
+        self.media_base = os.path.dirname(os.path.abspath(self.data_dir))
         self.datasets = []          # 加载的每个 JSON 数据集 dict
         self._current_data = None
         self._current_node = None
@@ -53,7 +73,7 @@ class TagQuickRefWidget(QWidget):
 
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText(
-            "搜索: 英文 tag / 中文翻译 / 说明 / 别名（如: cowgirl / 骑乘）"
+            "搜索: 英文 tag / 中文翻译 / 说明 / 别名（如: cowgirl / 骑乘 / 禁忌）"
         )
         self.search_input.setClearButtonEnabled(True)
         self.search_input.textChanged.connect(self.apply_filter)
@@ -113,45 +133,73 @@ class TagQuickRefWidget(QWidget):
 
     # ------------------------------------------------------------- 数据加载
     def reload_datasets(self):
-        """扫描 data 目录下所有 *.json，作为独立数据源加入下拉框。"""
+        """扫描 data 目录下所有含 groups 的 *.json，作为独立数据源加入下拉框。"""
         self.datasets = []
         current_title = self.dataset_combo.currentData()
         self.dataset_combo.blockSignals(True)
         self.dataset_combo.clear()
+        self.dataset_combo.addItem("全部数据源（跨库搜索）", "__all__")
         json_files = sorted(glob.glob(os.path.join(self.data_dir, "*.json")))
         select_index = 0
-        for idx, path in enumerate(json_files):
+        for path in json_files:
             try:
                 with open(path, "r", encoding="utf-8") as f:
                     data = json.load(f)
             except Exception as e:
                 print(f"[tag速查] 加载数据文件失败 {path}: {e}")
                 continue
+            if not isinstance(data, dict) or not isinstance(data.get("groups"), list):
+                continue
             data["_file_path"] = path
             self.datasets.append(data)
-            label = f"{data.get('title_zh', data.get('title', os.path.basename(path)))} ({data.get('title', os.path.basename(path))})"
-            self.dataset_combo.addItem(label, data.get("title", os.path.basename(path)))
-            if data.get("title") == current_title:
-                select_index = idx
+            title = data.get("title", os.path.basename(path))
+            label = f"{data.get('title_zh', title)} ({title})"
+            self.dataset_combo.addItem(label, title)
+            if current_title == title:
+                select_index = self.dataset_combo.count() - 1
         if self.datasets:
-            self.dataset_combo.setCurrentIndex(min(select_index, len(self.datasets) - 1))
+            if current_title in (None, "__all__"):
+                select_index = 0
+            select_index = max(0, min(select_index, self.dataset_combo.count() - 1))
+            self.dataset_combo.setCurrentIndex(select_index)
+            self.dataset_combo.blockSignals(False)
+            self.on_dataset_changed(select_index)
         else:
+            self.dataset_combo.blockSignals(False)
             self._current_data = None
             self.tree.clear()
             self.status_label.setText("未找到数据文件: " + str(self.data_dir))
             self.show_hint()
-        self.dataset_combo.blockSignals(False)
-        if self.datasets:
-            self.on_dataset_changed(self.dataset_combo.currentIndex())
+
+    def _dataset_by_key(self, key):
+        for d in self.datasets:
+            if d.get("title", os.path.basename(d.get("_file_path", ""))) == key:
+                return d
+        return None
 
     def on_dataset_changed(self, index):
-        if index < 0 or index >= len(self.datasets):
+        if index < 0:
             self._current_data = None
             return
-        self._current_data = self.datasets[index]
+        key = self.dataset_combo.itemData(index)
+        if key == "__all__" or key is None:
+            self._current_data = None
+            self.build_tree_all()
+            self.apply_filter()
+            if self.tree.topLevelItemCount():
+                self.tree.setCurrentItem(self.tree.topLevelItem(0))
+            return
+        data = self._dataset_by_key(key)
+        if data is None and 0 <= index - 1 < len(self.datasets):
+            data = self.datasets[index - 1]
+        if data is None:
+            self._current_data = None
+            return
+        self._current_data = data
         self.build_tree()
         self.apply_filter()
-        self.tree.setCurrentItem(self.tree.topLevelItem(0))
+        if self.tree.topLevelItemCount():
+            self.tree.setCurrentItem(self.tree.topLevelItem(0))
 
     # ------------------------------------------------------------- 树构建
     def build_tree(self):
@@ -174,6 +222,36 @@ class TagQuickRefWidget(QWidget):
             group_item.setExpanded(True)
         self.status_label.setText(
             f"共 {self._total_tags} 个标签 · {len(data.get('groups', []))} 个分组 · 来源: {data.get('source_url', '')}"
+        )
+
+    def build_tree_all(self):
+        """把所有数据集合并到一棵树：数据集 → 分组 → 节点。"""
+        self.tree.clear()
+        self._total_tags = 0
+        for data in self.datasets:
+            ds_item = QTreeWidgetItem([
+                f"{data.get('title_zh', data.get('title', ''))} — {data.get('title', '')}"
+            ])
+            ds_item.setData(0, Qt.ItemDataRole.UserRole, {
+                "type": "dataset",
+                "title": data.get("title", ""),
+                "zh": data.get("title_zh", ""),
+                "desc": data.get("description_zh", ""),
+            })
+            for group in data.get("groups", []):
+                group_item = QTreeWidgetItem([f"{group.get('name', '')} — {group.get('zh', '')}"])
+                group_item.setData(0, Qt.ItemDataRole.UserRole, {
+                    "type": "group",
+                    "title": group.get("name", ""),
+                    "zh": group.get("zh", ""),
+                })
+                for node in group.get("items", []):
+                    self._add_node(group_item, node)
+                ds_item.addChild(group_item)
+            self.tree.addTopLevelItem(ds_item)
+            ds_item.setExpanded(True)
+        self.status_label.setText(
+            f"全部数据源：共 {self._total_tags} 个标签 · {len(self.datasets)} 个数据集 · 目录: {self.data_dir}"
         )
 
     def _add_node(self, parent_item, node):
@@ -206,9 +284,13 @@ class TagQuickRefWidget(QWidget):
             parts = list(node.get("tags") or [])
             if not parts and node.get("tag"):
                 parts = [node["tag"]]
-            if node.get("type") == "group_label":
-                parts.append(str(node.get("title") or ""))
-            parts += [node.get("zh", ""), node.get("desc", "")] + list(node.get("aliases") or [])
+            if node.get("type") in ("group_label", "group", "dataset"):
+                parts.append(str(node.get("title") or node.get("label") or ""))
+            parts += [
+                node.get("zh", ""), node.get("desc", ""), node.get("kind", ""),
+                node.get("rating", ""), node.get("intensity", ""),
+                node.get("composition", ""),
+            ] + list(node.get("aliases") or []) + list(node.get("prompt_tags") or [])
         text = " ".join(str(p) for p in parts).lower()
         return keyword in text
 
@@ -248,15 +330,46 @@ class TagQuickRefWidget(QWidget):
         self._current_node = node
         node_type = (node or {}).get("type", "tag")
         has_tags = bool(node) and bool(node.get("tags") or node.get("tag"))
-        self.copy_btn.setEnabled(bool(node) and node_type not in ("link", "group_label") and has_tags)
+        self.copy_btn.setEnabled(
+            bool(node) and node_type not in ("link", "group_label", "group", "dataset") and has_tags
+        )
         self.wiki_btn.setEnabled(bool(node) and (node_type == "link" or has_tags))
         self.render_detail(node)
+
+    def _media_html(self, media):
+        parts = []
+        for m in media or []:
+            if isinstance(m, str):
+                path, caption = m, ""
+            elif isinstance(m, dict):
+                path, caption = m.get("path", ""), m.get("caption", "")
+            else:
+                continue
+            if not path:
+                continue
+            abs_path = os.path.normpath(os.path.join(self.media_base, path.replace("/", os.sep)))
+            if os.path.exists(abs_path):
+                try:
+                    uri = Path(abs_path).resolve().as_uri()
+                    parts.append(
+                        f"<div style='margin:6px 0'><img src='{html.escape(uri)}' width='220'>"
+                        f"<br><span style='color:gray'>{html.escape(str(caption or path))}</span></div>"
+                    )
+                except Exception:
+                    parts.append(f"<p>{html.escape(path)}</p>")
+            else:
+                parts.append(
+                    f"<p style='color:gray'>图片未解包：{html.escape(path)}"
+                    "（运行 tools/unpack_media.py 并用 PASSWORD.txt 中的密码解包）</p>"
+                )
+        return "".join(parts)
 
     def render_detail(self, node):
         if not node:
             self.show_hint()
             return
-        if node.get("type") == "link":
+        ntype = node.get("type", "tag")
+        if ntype == "link":
             title = html.escape(str(node.get("title", "")))
             zh = html.escape(str(node.get("zh", "")))
             url = html.escape(str(node.get("url", "")))
@@ -268,8 +381,8 @@ class TagQuickRefWidget(QWidget):
             )
             return
 
-        if node.get("type") == "group_label":
-            title = html.escape(str(node.get("title", "")))
+        if ntype in ("group_label", "group", "dataset"):
+            title = html.escape(str(node.get("title") or node.get("label") or ""))
             zh = html.escape(str(node.get("zh", "")))
             desc = html.escape(str(node.get("desc", ""))).replace("\n", "<br>")
             parts = [f"<h2>{title}</h2>"]
@@ -278,8 +391,8 @@ class TagQuickRefWidget(QWidget):
             if desc:
                 parts.append(f"<p><b>说明:</b> {desc}</p>")
             parts.append(
-                "<p style='color:gray'>这是 wiki 里的纯文字小标题（本身不是标签），"
-                "下面的条目归在它下面。</p>"
+                "<p style='color:gray'>这是分类节点，下面的条目归在它下面；"
+                "搜索会同时匹配其子条目。</p>"
             )
             self.detail_browser.setHtml("".join(parts))
             return
@@ -304,15 +417,56 @@ class TagQuickRefWidget(QWidget):
         primary = tags[0] if tags else ""
         if primary:
             from urllib.parse import quote
-            wiki_url = "https://danbooru.donmai.us/wiki_pages/" + quote(primary.replace(" ", "_"))
+            wiki_url = "https://danbooru.donmai.us/wiki_pages/" + quote(str(primary).replace(" ", "_"))
 
         parts = [f"<h2>{tag_html}</h2>"]
+        meta = []
+        if node.get("kind"):
+            meta.append(f"<b>类型:</b> {html.escape(str(node.get('kind')))}")
+        if node.get("rating"):
+            meta.append(f"<b>分级:</b> {html.escape(str(node.get('rating')))}")
+        if node.get("intensity"):
+            meta.append(f"<b>强度:</b> {html.escape(str(node.get('intensity')))}")
+        if meta:
+            parts.append("<p>" + " · ".join(meta) + "</p>")
         parts.append(f"<p><b>中文翻译:</b> {zh}</p>")
         if desc:
             parts.append(f"<p><b>说明:</b> {desc}</p>")
+        if node.get("composition"):
+            parts.append(
+                f"<p><b>画面要点:</b> {html.escape(str(node.get('composition'))).replace(chr(10), '<br>')}</p>"
+            )
         parts.append(f"<p><b>别名:</b> {aliases_html}</p>")
+        if node.get("prompt_tags"):
+            parts.append(
+                "<p><b>提示词标签:</b> "
+                + html.escape(", ".join(str(t) for t in node.get("prompt_tags")))
+                + "</p>"
+            )
+        if node.get("related"):
+            parts.append(
+                "<p><b>相关条目:</b> "
+                + html.escape(", ".join(str(t) for t in node.get("related")))
+                + "</p>"
+            )
         if path_html:
             parts.append(f"<p><b>所属分类:</b> {path_html}</p>")
+        media_html = self._media_html(node.get("media"))
+        if media_html:
+            parts.append(f"<hr><p><b>参考图片:</b></p>{media_html}")
+        if node.get("sources"):
+            src_items = []
+            for s in node.get("sources"):
+                if isinstance(s, dict):
+                    u = s.get("url") or ""
+                    label = s.get("account") or s.get("title") or u or str(s)
+                    if u:
+                        src_items.append(f"<a href='{html.escape(u)}'>{html.escape(str(label))}</a>")
+                    else:
+                        src_items.append(html.escape(str(label)))
+                else:
+                    src_items.append(html.escape(str(s)))
+            parts.append("<p><b>来源:</b> " + "；".join(src_items) + "</p>")
         if wiki_url:
             parts.append(f"<p><b>Wiki 页面:</b> <a href='{wiki_url}'>{wiki_url}</a></p>")
         parts.append(
@@ -329,7 +483,7 @@ class TagQuickRefWidget(QWidget):
     # ------------------------------------------------------------- 动作
     def copy_current_tag(self):
         node = self._current_node if self._current_node is not None else self.selected_node()
-        if not node or node.get("type") == "link":
+        if not node or node.get("type") in ("link", "group_label", "group", "dataset"):
             return
         tags = node.get("tags") or ([node["tag"]] if node.get("tag") else [])
         if not tags:

@@ -2,3 +2,7 @@
 	path = submodules/image-maker-artstyle
 	url = https://github.com/chibimiku/image-maker-artstyle.git
 	branch = main
+[submodule "submodules/image-maker-reference"]
+	path = submodules/image-maker-reference
+	url = https://github.com/chibimiku/image-maker-reference.git
+	branch = main
