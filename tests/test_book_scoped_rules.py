@@ -18,7 +18,7 @@ class ScopedRulesTests(unittest.TestCase):
     def setUpClass(cls):
         cls.knowledge = build_generation_knowledge(str(ROOT / "data/color-knowledge"),
             str(ROOT / "docs/261003-color-improve/book-html/pages"),
-            str(ROOT / "prompts/color-knowledge/book-image-chart-palettes-v1.json"),
+            str(ROOT / "submodules/image-maker-reference/sources/color-knowledge/book-image-chart-palettes-v1.json"),
             str(ROOT / "prompts/color-knowledge/book-scoped-rules-v1.json"))
         cls.selection = json.loads((ROOT / "prompts/color-knowledge/book-generation-example-v3.json").read_text(encoding="utf-8"))
 

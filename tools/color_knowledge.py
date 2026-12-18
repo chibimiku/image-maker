@@ -939,7 +939,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("catalog", help="离线导出全部书籍案例配色及色格预览，不生图")
     p.add_argument("--data", default=os.path.join(BASE, "data", "color-knowledge"))
-    p.add_argument("--out", default=os.path.join(BASE, "prompts", "color-knowledge", "book-palette-catalog-v1.json"))
+    p.add_argument("--out", default=os.path.join(BASE, "submodules", "image-maker-reference", "sources", "color-knowledge", "book-palette-catalog-v1.json"))
     p.set_defaults(func=cmd_catalog)
 
     p = sub.add_parser("pilot", help="隔离的 Gemini 配色对照实验 / 自动选择 / 色彩评价")
@@ -1162,7 +1162,7 @@ def main():
     p.add_argument("--scoped-rules", default="", help="显式导入经过来源核对的条件规则包；不覆盖旧知识版本")
     p.add_argument("--data", default=os.path.join(BASE, "data", "color-knowledge"))
     p.add_argument("--pages", default=os.path.join(BASE, "docs", "261003-color-improve", "book-html", "pages"))
-    p.add_argument("--knowledge", default=os.path.join(BASE, "prompts", "color-knowledge", "book-generation-knowledge-v1.json"))
+    p.add_argument("--knowledge", default=os.path.join(BASE, "submodules", "image-maker-reference", "sources", "color-knowledge", "book-generation-knowledge-v1.json"))
     p.add_argument("--selection", default="")
     p.add_argument("--out", required=True)
     p.set_defaults(func=cmd_generation_knowledge)

@@ -975,7 +975,7 @@
     "prompts/color-knowledge/theme-color-binding-v2.md": "58e0b364e738bd918e78a30556c4230376309cc3d90393f5ffec5ff786dbf445",
     "prompts/color-knowledge/theme-color-auxiliary-v2.md": "c5dc571f5bd0dd9875b1a73c2e23729005843e5efa234b33005aa32de633b024",
     "prompts/color-knowledge/theme-color-direction-v2.md": "e712b5ce34a69578c3dd01cba2b112e6d16e0803dd3549f51550a01b4e61fdee",
-    "prompts/color-knowledge/book-generation-knowledge-v3.json": "3f53933f94a43cd913735039a79c80beca99edbbb2be4484a33963c94d84905b",
+    "submodules/image-maker-reference/sources/color-knowledge/book-generation-knowledge-v3.json": "3f53933f94a43cd913735039a79c80beca99edbbb2be4484a33963c94d84905b",
     "prompts/color-knowledge/theme-color-direction-validation-v1-review.md": "1028ddc342e789d2f12996a9c93511b86e5e5b423c1764c5d3bb0da2ce06229a"
   },
   "limitations": [

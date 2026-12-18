@@ -72,7 +72,11 @@ description: 搜索并保存 Lolita 洋装、袜鞋与搭配参考，在 Image M
 
 ## 搜素材并落盘
 
-1. 用宿主的网页搜索工具找具体的衣装商品页。优先看 Lolibrary 和品牌官方图，核实系列、色号、年份和品类。用户指定网站或检索条件时按它查，细节以商品页为准。区分连裤袜、过膝袜和短袜。多人同框需要构图参考时，按本次关系和人数找站位、动作、视线和景别的用法。
+1. 先按用户指定的范围查找。只做书目、找图或搭配调研时，直接检索并交付来源，无需选档或生图。每次需要找图时从项目根读取 `submodules/image-maker-reference/sources/lolita-x-references/research.md`，按下列用途选择来源。文件缺失时仍按下列分工使用宿主网页搜索。
+   - **找款与复刻**。用品牌官网和 Lolibrary 核实系列、年份、品类与色号。国产或独立品牌加查 Lo研社（lolitalibrary.com）、42Lolita。老款或缺背面时查 Closet Child、Lace Market、ラクマ的实物照。用款名加品类、颜色及细节词，区分 JSK、OP、SK 和不同再版。
+   - **整套搭配与场景**。未限制来源时，除商品图外，实际检索至少一个真人穿搭来源。日常和袜鞋先查 WEAR（wear.jp），茶会或双人查原宿POP、Tokyo Fashion、ALICE HOLIC。用日文品牌名或系列名加 `ロリィタ コーデ 全身`，必要时换英文 `lolita coord`。区分连裤袜、过膝袜和短袜。多人图核对站位、动作、视线与景别。从项目根运行 `python tools/ref_query.py search "洋伞" --kind fashion --media --json`（替换搜索词），图片缺失时运行 `python submodules/image-maker-reference/tools/unpack_media.py --only lolita-x-references`。也可从 `submodules/image-maker-reference/sources/lolita-x-references/sources.csv` 按 style、caption、note 查本地图，file 相对 CSV 所在目录解析，排除待核实项，沿用本技能的复用约定。
+   - **年代与结构**。按索引查同期 GLB 卷期、品牌 Collection、乙女のソーイングBOOK 和出版社样页。只看到书目时仅作线索。页面失效、需登录或无合适配色时，换同类来源并说明未核实处。
+   - **核图和记录**。打开具体页面和图片核对，标明原发者、页面、用途与匹配程度。同风格街拍仅参考比例与搭配，不能据此确认同款、发行年或覆盖指定商品细节。仅用于观察的图片不自动上传。
 2. 把每人要用的主衣装和用户要求的袜鞋图保存到本次目录的 `references/`。优先用干净的商品正面图，确认下载后能打开、主体完整且色号匹配。页面有多个配色时看图库，首图可能是拼图或其他色号。项目的 Lolibrary 读取器是 `modules/fashion_collection/lolibrary_adapter.py`。读取器只有首图时检查商品页图库。DeepSeek Harness 可用其 `web_fetch` 和 `download_file` 取网页和公开原图。
 3. 记录每个素材的商品页 URL、本地文件、选定配色和用途。要求三套或两人乘三组时，分别确认三套或六套不同的主衣装。成对搭配可用一处服饰颜色或图案互相呼应，同时让主色和轮廓容易区分。同一对话的后续请求也按「每次默认规划新衣装」处理，除非用户当轮明确要求沿用。
 

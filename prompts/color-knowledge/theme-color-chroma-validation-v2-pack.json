@@ -690,7 +690,7 @@
     "prompts/color-knowledge/theme-color-binding-v2.md": "58e0b364e738bd918e78a30556c4230376309cc3d90393f5ffec5ff786dbf445",
     "prompts/color-knowledge/theme-color-auxiliary-v2.md": "c5dc571f5bd0dd9875b1a73c2e23729005843e5efa234b33005aa32de633b024",
     "prompts/color-knowledge/theme-color-direction-v2.md": "e712b5ce34a69578c3dd01cba2b112e6d16e0803dd3549f51550a01b4e61fdee",
-    "prompts/color-knowledge/book-generation-knowledge-v3.json": "3f53933f94a43cd913735039a79c80beca99edbbb2be4484a33963c94d84905b",
+    "submodules/image-maker-reference/sources/color-knowledge/book-generation-knowledge-v3.json": "3f53933f94a43cd913735039a79c80beca99edbbb2be4484a33963c94d84905b",
     "prompts/color-knowledge/theme-color-chroma-validation-v2-scenes.json": "55d18a78bfb49a2a75150a32421e1b6be7ba0eb7cd2fdd8c94d00a48c23e161d",
     "prompts/color-knowledge/theme-color-chroma-validation-v2-review.md": "2a59a8325012fe76e229da05d7f6145631b781dbbb707ae92386e14ee2fbe178"
   },

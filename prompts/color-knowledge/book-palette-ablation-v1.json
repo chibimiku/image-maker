@@ -1,7 +1,7 @@
 {
   "id": "book-palette-ablation-v1",
   "version": 1,
-  "knowledge": "prompts/color-knowledge/book-generation-knowledge-v2.json",
+  "knowledge": "submodules/image-maker-reference/sources/color-knowledge/book-generation-knowledge-v2.json",
   "content_source": "prompts/color-knowledge/fixed-palette-v1.json",
   "channel_source": "gemini-flash",
   "rounds": 2,

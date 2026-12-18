@@ -26,7 +26,11 @@ def main():
         print("run: git submodule update --init --recursive submodules/image-maker-reference",
               file=sys.stderr)
         return 2
-    return subprocess.call([sys.executable, str(target), *sys.argv[1:]])
+    # JSON consumers (including Harness) decode UTF-8 even on Windows.
+    env = os.environ.copy()
+    if "--json" in sys.argv[1:]:
+        env["PYTHONIOENCODING"] = "utf-8"
+    return subprocess.call([sys.executable, str(target), *sys.argv[1:]], env=env)
 
 
 if __name__ == "__main__":

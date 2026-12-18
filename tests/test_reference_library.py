@@ -87,3 +87,13 @@ def test_wrapper_query_cli():
     data = json.loads(r.stdout.decode("utf-8"))
     assert data["ok"] and data["data"]["matched"] >= 1
     assert any(x["id"].startswith("prop:") for x in data["data"]["results"])
+
+
+def test_fashion_references():
+    result = subprocess.check_output(
+        [sys.executable, str(ROOT / "tools/ref_query.py"), "search", "洋伞",
+         "--kind", "fashion", "--media", "--json"], timeout=60,
+    )
+    rows = json.loads(result.decode("utf-8"))["data"]["results"]
+    assert any(row["id"].startswith("fashion:sorachan_lolita-") for row in rows)
+    assert all(row["kind"] == "fashion" for row in rows)

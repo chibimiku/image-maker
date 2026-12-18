@@ -91,7 +91,7 @@ class ReportContracts(unittest.TestCase):
 
     def test_condition_source_must_cover_the_run_cases(self):
         conditions, source, covered = resolve_conditions(
-            "docs/style-extraction/wardrobe-research/wardrobe-round2-r1")
+            "submodules/image-maker-reference/sources/wardrobe-research/wardrobe-round2-r1")
         self.assertIn("C03", conditions)
         self.assertEqual(sorted(covered), ["C01", "C02", "C03", "C04", "C06"])
         self.assertIn("test-plan.json", source.replace("\\", "/"))

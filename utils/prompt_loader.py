@@ -9,6 +9,10 @@ def get_prompt_path(relative_path: str) -> str:
     path_text = str(relative_path or "").strip().replace("/", os.sep).replace("\\", os.sep)
     if not path_text:
         raise ValueError("Prompt 相对路径不能为空")
+    if path_text.startswith("color-knowledge" + os.sep + "book-") and os.path.basename(path_text).startswith(
+        ("book-generation-knowledge-", "book-image-chart-palettes-", "book-palette-catalog-")
+    ):
+        return os.path.join(BASE_DIR, "submodules", "image-maker-reference", "sources", path_text)
     return os.path.join(PROMPTS_DIR, path_text)
 
 

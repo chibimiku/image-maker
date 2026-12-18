@@ -1053,7 +1053,7 @@
     "prompts/color-knowledge/theme-color-direction-v2.md": "e712b5ce34a69578c3dd01cba2b112e6d16e0803dd3549f51550a01b4e61fdee",
     "prompts/color-knowledge/theme-color-binding-v2.md": "58e0b364e738bd918e78a30556c4230376309cc3d90393f5ffec5ff786dbf445",
     "prompts/color-knowledge/theme-color-auxiliary-v2.md": "c5dc571f5bd0dd9875b1a73c2e23729005843e5efa234b33005aa32de633b024",
-    "prompts/color-knowledge/book-generation-knowledge-v3.json": "3f53933f94a43cd913735039a79c80beca99edbbb2be4484a33963c94d84905b",
+    "submodules/image-maker-reference/sources/color-knowledge/book-generation-knowledge-v3.json": "3f53933f94a43cd913735039a79c80beca99edbbb2be4484a33963c94d84905b",
     "prompts/color-knowledge/theme-color-clear-repeat-v3-scenes.json": "04b6cd7ed3c6e2276ab851b76a47b6ce4370d6d2dede01a20715b5f932c32a93",
     "prompts/color-knowledge/theme-color-clear-repeat-v3-review.md": "b96785d891bf599c91e43b12f9079211fe903ce6a2455532981376cb64c622b0",
     "prompts/color-knowledge/theme-color-clear-candidate-v3.md": "cab8306be7618221ac9da98afe2e53d4c1e9cb52b1fb3df2a11fee57e4210be6"

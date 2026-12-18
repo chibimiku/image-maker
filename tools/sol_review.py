@@ -8,7 +8,7 @@
         --brief prompts-file-or-text --out docs/gpt-image-tid-style/sol-cases/answer_xxx.md
 
   长文审阅（2026-10-02 新增，给「工作指引/方案书」这类纯文本成品做技术审阅）：
-    python tools/sol_review.py --text docs/261003-color-improve/AI_Color_Knowledge_Extraction_Workflow.md \
+    python tools/sol_review.py --text submodules/image-maker-reference/sources/color-study/AI_Color_Knowledge_Extraction_Workflow.md \
         --brief prompts/color-knowledge/workflow-review.md --model gpt-6-sol \
         --out docs/261003-color-improve/review-v1.md
 

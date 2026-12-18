@@ -110,6 +110,6 @@
     "prompts/color-knowledge/theme-color-direction-v2.md",
     "prompts/color-knowledge/theme-color-binding-v2.md",
     "prompts/color-knowledge/theme-color-auxiliary-v2.md",
-    "prompts/color-knowledge/book-generation-knowledge-v3.json"
+    "submodules/image-maker-reference/sources/color-knowledge/book-generation-knowledge-v3.json"
   ]
 }
