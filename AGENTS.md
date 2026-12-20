@@ -13,7 +13,7 @@
 - 项目角色的人设、索引、三视图与服装设定图统一放在 git submodule `submodules/image-maker-characters`（GitHub: <https://github.com/chibimiku/image-maker-characters>）；本地 `data/char` 是指向该子模块的目录链接，旧路径 `data/char/...` 继续有效。新克隆先运行 `git submodule update --init submodules/image-maker-characters`，再运行 `python tools/link_char_submodule.py` 建立 `data/char` 链接。
 - **后续 AI agent 创建新角色、扩写人设或按角色出图前，必须先查这里**：运行 `python tools/char_list.py`，或读取 `data/char/character_index.json`、`data/char/README.md` 与目标分类的 `README.md` / `characters.json`。已有角色直接复用其 `id`、档案与锚图，不要重复创建同名或近似角色；用户明确要求新增角色时，沿用现有 `<分类>/<角色目录>/` 结构与索引字段，把新角色加入子模块并同步更新 `character_index.json`、`character_index.md` 等索引。
 - 修改角色库后提交到子模块自己的仓库（`git -C submodules/image-maker-characters add ... && git -C submodules/image-maker-characters commit ...`），主仓库只记录子模块指针（`submodules/image-maker-characters`）；`data/` 仍被主仓库 gitignore，不要直接把角色文件提交进主仓库。
-- 角色库分类与内容以 `character_index.json` 及各分类档案为准（当前含 girls-daily 花与宵、girls-guro、girls-game-crossgate）。
+- 角色库分类与内容以 `character_index.json` 及各分类档案为准（当前含 girls-daily 花与宵、girls-guro、monster-guro、girls-game-crossgate）。
 
 ## 参考资料库（submodule）
 
