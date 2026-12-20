@@ -8,6 +8,13 @@
 - 交付多张就逐张内嵌，先出图再补说明；`present` 的文件卡片只是额外的打开/下载入口，不能替代正文里的内嵌预览。
 - 实验/对照批次同样处理：成品图按上面的写法显示，调试转储和中间候选不必内嵌。
 
+## 角色人设库（submodule，创建/使用角色前先查这里）
+
+- 项目角色的人设、索引、三视图与服装设定图统一放在 git submodule `submodules/image-maker-characters`（GitHub: <https://github.com/chibimiku/image-maker-characters>）；本地 `data/char` 是指向该子模块的目录链接，旧路径 `data/char/...` 继续有效。新克隆先运行 `git submodule update --init submodules/image-maker-characters`，再运行 `python tools/link_char_submodule.py` 建立 `data/char` 链接。
+- **后续 AI agent 创建新角色、扩写人设或按角色出图前，必须先查这里**：运行 `python tools/char_list.py`，或读取 `data/char/character_index.json`、`data/char/README.md` 与目标分类的 `README.md` / `characters.json`。已有角色直接复用其 `id`、档案与锚图，不要重复创建同名或近似角色；用户明确要求新增角色时，沿用现有 `<分类>/<角色目录>/` 结构与索引字段，把新角色加入子模块并同步更新 `character_index.json`、`character_index.md` 等索引。
+- 修改角色库后提交到子模块自己的仓库（`git -C submodules/image-maker-characters add ... && git -C submodules/image-maker-characters commit ...`），主仓库只记录子模块指针（`submodules/image-maker-characters`）；`data/` 仍被主仓库 gitignore，不要直接把角色文件提交进主仓库。
+- 角色库分类与内容以 `character_index.json` 及各分类档案为准（当前含 girls-daily 花与宵、girls-guro、girls-game-crossgate）。
+
 ## 参考资料库（submodule）
 
 - 参考标签 / 图片索引统一放在 git submodule `submodules/image-maker-reference`（`datasets/*.json`，1097 条记录，注册表 `datasets/library.json`）。本地明文图片在 `media/`（gitignore，不入库），远程只存加密 `archives/*.7z`（密码明文在 `PASSWORD.txt`）；新克隆先 `git submodule update --init submodules/image-maker-reference`，需要图片时再 `python submodules/image-maker-reference/tools/unpack_media.py`。

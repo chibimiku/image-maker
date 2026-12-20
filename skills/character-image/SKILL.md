@@ -1,11 +1,13 @@
 ---
 name: character-image
-description: 从 data/char 读取角色设定与三视图，按用户场景生成符合既有人设的图；可与 Lolita、画风及其他生图技能组合使用。
+description: 从 data/char（submodule submodules/image-maker-characters 的本地链接）读取角色设定与三视图，按用户场景生成符合既有人设的图；可与 Lolita、画风及其他生图技能组合使用。
 ---
 
 # 按既定角色设定生图
 
 当用户点名 `data/char` 中的角色、要求使用项目角色，或要求按角色设定出图时使用本技能。从 Image Maker 仓库根目录工作。该目录按 `data/char/<category>/<asset_dir>/` 存放角色资产，角色列表以 `data/char/character_index.json` 为准；每条记录的 `profile_file` 指向完整档案（如 `data/char/characters.json` 或 `data/char/girls-guro/characters.json`），不要把当前角色写成目录唯一允许的角色。
+
+角色库位于 git submodule `submodules/image-maker-characters`，本地 `data/char` 是指向它的目录链接（新检出先 `git submodule update --init submodules/image-maker-characters`，再 `python tools/link_char_submodule.py`）。创建新角色或使用角色前先查上述索引与已有档案；已有角色直接复用其 `id` 与素材，不要重复创建同名角色；新增角色按现有结构写入子模块并更新索引。
 
 ## 读取角色资料
 

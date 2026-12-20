@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Quick character roster from data/char/character_index.json."""
+"""Quick character roster from data/char/character_index.json.
+
+data/char is normally a link to the submodule submodules/image-maker-characters;
+the submodule location is used directly when the link is missing.
+"""
 from __future__ import annotations
 
 import argparse
@@ -8,15 +12,28 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-INDEX_PATH = ROOT / "data" / "char" / "character_index.json"
-FALLBACK_PATH = ROOT / "data" / "char" / "characters.json"
+CHAR_DIRS = (
+    ROOT / "data" / "char",
+    ROOT / "submodules" / "image-maker-characters",
+)
+
+
+def char_dir() -> Path:
+    for candidate in CHAR_DIRS:
+        if (candidate / "character_index.json").is_file() or (
+            candidate / "characters.json"
+        ).is_file():
+            return candidate
+    return CHAR_DIRS[0]
 
 
 def load_characters() -> list[dict]:
-    if INDEX_PATH.is_file():
-        data = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
+    base = char_dir()
+    index_path = base / "character_index.json"
+    if index_path.is_file():
+        data = json.loads(index_path.read_text(encoding="utf-8"))
         return list(data.get("characters") or [])
-    data = json.loads(FALLBACK_PATH.read_text(encoding="utf-8"))
+    data = json.loads((base / "characters.json").read_text(encoding="utf-8"))
     return list(data.get("characters") or [])
 
 
@@ -76,7 +93,12 @@ def main() -> int:
     for c in chars:
         r = row(c)
         print(f"| `{r['id']}` | {r['category']} | {r['name']} | {r['age']} | {r['school']} | {r['tags']} | {r['look']} |")
-    print(f"\n共 {len(chars)} 位角色。数据源：data/char/character_index.json")
+    source = char_dir() / "character_index.json"
+    try:
+        source_text = source.relative_to(ROOT).as_posix()
+    except ValueError:
+        source_text = source.as_posix()
+    print(f"\n共 {len(chars)} 位角色。数据源：{source_text}")
     return 0
 
 

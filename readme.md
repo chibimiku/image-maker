@@ -2,6 +2,25 @@
 
 > 开发/改动代码前，建议先阅读项目根目录的 `AGENTS.md`（模块索引与改动入口说明）。
 
+## 角色人设库（submodule）
+
+项目角色的人设、索引、三视图与服装设定图统一存放在 git submodule `submodules/image-maker-characters`（<https://github.com/chibimiku/image-maker-characters>），本地通过目录链接 `data/char` 访问，原有 `data/char/...` 路径保持不变。
+
+首次克隆或子模块未初始化时：
+
+```powershell
+git submodule update --init submodules/image-maker-characters
+python tools/link_char_submodule.py
+```
+
+查看已有角色（创建或使用角色前先查）：
+
+```powershell
+python tools/char_list.py
+```
+
+`data/char/character_index.json`、`data/char/README.md` 与各分类的 `README.md` / `characters.json` 记录完整人设、角色目录、锚图与服装设定。**后续 AI agent 创建新角色或按角色出图前，先查这里的已有角色并优先复用，不要重复创建同名角色。** 新增或修改角色后，提交到子模块仓库 `submodules/image-maker-characters`，并在主仓库更新子模块指针；`data/` 不入主仓库。
+
 ## 马赛克打码工具（Windows 桌面小工具）
 
 双击根目录的 [打开马赛克工具.bat](打开马赛克工具.bat) 启动（支持拖入图片）。手动拖框打码、Ctrl+Z 撤销/重做、保存前自动备份到 `mosaic_backups/` 并原子写入，另带 NudeNet 320n 本地自动识别性器官功能。详细用法、快捷键与备份规则见 [docs/mosaic_studio.md](docs/mosaic_studio.md)。
