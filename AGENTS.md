@@ -17,8 +17,9 @@
 
 ## 参考资料库（submodule）
 
-- 参考标签 / 图片索引统一放在 git submodule `submodules/image-maker-reference`（`datasets/*.json`，1097 条记录，注册表 `datasets/library.json`）。本地明文图片在 `media/`（gitignore，不入库），远程只存加密 `archives/*.7z`（密码明文在 `PASSWORD.txt`）；新克隆先 `git submodule update --init submodules/image-maker-reference`，需要图片时再 `python submodules/image-maker-reference/tools/unpack_media.py`。
+- 参考标签 / 图片索引统一放在 git submodule `submodules/image-maker-reference`（`datasets/*.json`，2478 条记录，注册表 `datasets/library.json`）。本地明文图片在 `media/`（gitignore，不入库），远程只存加密 `archives/*.7z`（密码明文在 `PASSWORD.txt`）；新克隆先 `git submodule update --init submodules/image-maker-reference`，需要图片时再 `python submodules/image-maker-reference/tools/unpack_media.py`。
 - 生图 / 姿势 / 道具 / 禁忌主题请求先查：`python tools/ref_query.py search "<需求>" --kind lesbian|pose|act|prop|taboo|fashion|wlw|bdsm --json`，`python tools/ref_query.py prompt <id...> --json` 取英文标签；`search/show --media` 返回本地图片路径。资料页「资料 → tag速查」自动读取 submodule 的 `datasets`，支持“全部数据源”跨库搜索、分级与图片预览。
+- **表情参考库（face）**：`submodules/image-maker-reference/datasets/face_expressions.json` 收录 87 张 NL 精选表情头像（`media/face/`，归档 `archives/face.7z`，逐张视觉分析见 `sources/face/README.md` 与条目 `desc`），每条带 `subcategory` 表情族和 `intensity` 淫荡强度（`none/low/medium/high/extreme`）。**画图遇到「淫荡/媚态/失神/恍惚/高潮/羞耻/抗拒」等表情需求时先查这里**：`python tools/ref_query.py search "淫荡表情" --dataset face_expressions --intensity high,extreme --media --json`（更细可按 `--subcategory ahegao|torogao|trance|orgasm|melting|alluring|pleasure|shy|reluctant` 或 `--intensity extreme` 筛；`extreme` = face:035/080/081/085）；把返回的 `media[0].path` 作表情参考图传给生图入口，提示词写明只借眼睑/视线/嘴型/潮红/汗泪等面部结构，不借发色瞳色服装。资料页「资料 → tag速查」也会自动出现该数据源。
 - 外部 skill `qwen21-nsfw-pose` 已接入 `scripts/ref_lookup.py`（转发到主仓库 `tools/ref_query.py`）。
 
 ## 投稿 JSON 的分组字段：默认不分组（2026-12-14 起）
