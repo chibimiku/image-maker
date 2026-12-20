@@ -10,3 +10,7 @@
 	path = submodules/image-maker-characters
 	url = https://github.com/chibimiku/image-maker-characters.git
 	branch = main
+[submodule "submodules/image-maker-poses"]
+	path = submodules/image-maker-poses
+	url = https://github.com/chibimiku/image-maker-poses.git
+	branch = main

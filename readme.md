@@ -21,6 +21,18 @@ python tools/char_list.py
 
 `data/char/character_index.json`、`data/char/README.md` 与各分类的 `README.md` / `characters.json` 记录完整人设、角色目录、锚图与服装设定。**后续 AI agent 创建新角色或按角色出图前，先查这里的已有角色并优先复用，不要重复创建同名角色。** 新增或修改角色后，提交到子模块仓库 `submodules/image-maker-characters`，并在主仓库更新子模块指针；`data/` 不入主仓库。
 
+## 姿势参考库（submodule）
+
+姿势参考图统一放在 git submodule `submodules/image-maker-poses`（<https://github.com/chibimiku/image-maker-poses>）。
+
+**后续 AI agent 寻找姿势参考图时，除既有参考资料库 `submodules/image-maker-reference` 和在线姿势图谱外，必须额外从 `submodules/image-maker-poses` 中搜索可用参考图**，作为姿势检索的补充来源；命中后优先复用已有参考，不要重复收集。首次克隆或子模块未初始化时：
+
+```powershell
+git submodule update --init submodules/image-maker-poses
+```
+
+新增或修改姿势参考图后，提交到子模块仓库 `submodules/image-maker-poses`，并在主仓库更新子模块指针。
+
 ## 马赛克打码工具（Windows 桌面小工具）
 
 双击根目录的 [打开马赛克工具.bat](打开马赛克工具.bat) 启动（支持拖入图片）。手动拖框打码、Ctrl+Z 撤销/重做、保存前自动备份到 `mosaic_backups/` 并原子写入，另带 NudeNet 320n 本地自动识别性器官功能。详细用法、快捷键与备份规则见 [docs/mosaic_studio.md](docs/mosaic_studio.md)。
