@@ -373,10 +373,10 @@ python3 scripts/reference_library.py fetch --collection scene --id E001 --varian
   portraits CC0, hair CharaDB, expressions WaveSpeed / ICT, scenes etc. CC0.
   See `reference_library/README.md`.
 - 需要成人向的淫荡/失神/恍惚/高潮/羞耻/抗拒表情参考时，查主仓库的
-  `submodules/image-maker-reference/datasets/face_expressions.json`（87 张 NL 面部特写，
+  `submodules/image-maker-reference/datasets/expression/face_expressions.json`（87 张 NL 面部特写，
   `intensity` 分级 `extreme/high/medium`，`subcategory` 分 `ahegao / torogao / trance / orgasm / melting` 等）：
   `python tools/ref_query.py search "淫荡表情" --dataset face_expressions --intensity high,extreme --media --json`，
-  把返回的 `media[0].path` 当表情参考图；提示词里只借眉眼/嘴型/潮红/汗泪，不借发色瞳色服装。
+  优先把跨库检索返回的 `media[0].absolute_path` 当表情参考图；提示词里只借眉眼/嘴型/潮红/汗泪，不借发色瞳色服装。
 
 ## 5. Route ② — Edit (pose change with identity preservation)
 

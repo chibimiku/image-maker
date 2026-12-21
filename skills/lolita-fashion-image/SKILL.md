@@ -37,7 +37,7 @@ description: 搜索并保存 Lolita 洋装、汉服、JK 水手服、旗袍（�
 
 > 这轮要指定动作/构图吗？可以从这些素材库里挑：
 > 1. `qwen21-nsfw-pose` 姿势图谱（俗称 sex pose / 性感姿势图谱：全身单人・性感系 / 双人缠绵 / 站姿 / 坐姿 / 跪立 / 趴卧等，可按关键词或编号选）；
-> 2. `submodules/image-maker-reference`（`pose` / `act` / `fashion` / `wlw` / `bdsm` 等，可检索本地图）；
+> 2. `submodules/image-maker-reference` 与 `submodules/image-maker-clothes`（`pose` / `act` / `fashion` / `wlw` / `bdsm` 等，可检索本地图）；
 > 3. 你直接给动作、构图或参考文件夹；
 > 4. 不指定，由我按场景设计，会避开默认站桩，并把动作和取景写清楚。
 
@@ -106,9 +106,9 @@ description: 搜索并保存 Lolita 洋装、汉服、JK 水手服、旗袍（�
 
 ## 搜素材并落盘
 
-1. 先按用户指定的范围查找。只做书目、找图或搭配调研时，直接检索并交付来源，无需选档或生图。按指南逐人找主衣商品页和全身穿搭，按需补袜鞋、发饰和包。涉及 Lolita 时另从项目根读取 `submodules/image-maker-reference/sources/lolita-x-references/research.md`，按下列用途选择来源。文件缺失时仍按下列分工使用宿主网页搜索。
+1. 先按用户指定的范围查找。只做书目、找图或搭配调研时，直接检索并交付来源，无需选档或生图。按指南逐人找主衣商品页和全身穿搭，按需补袜鞋、发饰和包。涉及 Lolita 时另从项目根读取 `submodules/image-maker-clothes/sources/lolita-x-references/research.md`，按下列用途选择来源。文件缺失时仍按下列分工使用宿主网页搜索。
    - **Lolita 找款与复刻**。用品牌官网和 Lolibrary 核实系列、年份、品类与色号。国产或独立品牌加查 Lo研社（lolitalibrary.com）、42Lolita。老款或缺背面时查 Closet Child、Lace Market、ラクマ的实物照。用款名加品类、颜色及细节词，区分 JSK、OP、SK 和不同再版。
-   - **整套搭配与场景**。未限制来源时，除商品图外，实际检索至少一个真人穿搭来源。各品类按指南选站，品牌模特全身图也可作穿搭参考。Lolita 日常和袜鞋先查 WEAR（wear.jp），茶会或双人查原宿POP、Tokyo Fashion、ALICE HOLIC。用日文品牌名或系列名加 `ロリィタ コーデ 全身`，必要时换英文 `lolita coord`。区分连裤袜、过膝袜和短袜。多人图核对站位、动作、视线与景别。从项目根运行 `python tools/ref_query.py search "洋伞" --kind fashion --media --json`（替换搜索词），图片缺失时运行 `python submodules/image-maker-reference/tools/unpack_media.py --only lolita-x-references`。也可从 `submodules/image-maker-reference/sources/lolita-x-references/sources.csv` 按 style、caption、note 查本地图，file 相对 CSV 所在目录解析，排除待核实项，沿用本技能的复用约定。
+   - **整套搭配与场景**。未限制来源时，除商品图外，实际检索至少一个真人穿搭来源。各品类按指南选站，品牌模特全身图也可作穿搭参考。Lolita 日常和袜鞋先查 WEAR（wear.jp），茶会或双人查原宿POP、Tokyo Fashion、ALICE HOLIC。用日文品牌名或系列名加 `ロリィタ コーデ 全身`，必要时换英文 `lolita coord`。区分连裤袜、过膝袜和短袜。多人图核对站位、动作、视线与景别。从项目根运行 `python tools/ref_query.py search "洋伞" --kind fashion --media --json`（替换搜索词），图片缺失时运行 `python submodules/image-maker-clothes/tools/unpack_media.py --only lolita-x-references`。也可从 `submodules/image-maker-clothes/sources/lolita-x-references/sources.csv` 按 style、caption、note 查本地图，file 相对 CSV 所在目录解析，排除待核实项，沿用本技能的复用约定。
    - **Lolita 年代与结构**。按索引查同期 GLB 卷期、品牌 Collection、乙女のソーイングBOOK 和出版社样页。只看到书目时仅作线索。页面失效、需登录或无合适配色时，换同类来源并说明未核实处。
    - **核图和记录**。打开具体页面和图片核对，标明原发者、页面、用途与匹配程度。同风格街拍仅参考比例与搭配，不能据此确认同款、发行年或覆盖指定商品细节。仅用于观察的图片不自动上传。只有搜索摘要、需登录、缺图或配色不符时，改查同款其他来源或同类候选。指定款无法核实时说明缺口，不把近似款当原款。
 2. 把每人要用的主衣装和用户要求的袜鞋图保存到本次目录的 `references/`。优先用干净的商品正面图，确认下载后能打开、主体完整且色号匹配。页面有多个配色时看图库，首图可能是拼图或其他色号。项目的 Lolibrary 读取器是 `modules/fashion_collection/lolibrary_adapter.py`。读取器只有首图时检查商品页图库。DeepSeek Harness 可用其 `web_fetch` 和 `download_file` 取网页和公开原图。

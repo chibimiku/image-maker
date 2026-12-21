@@ -6,7 +6,7 @@ Subcommands: prepare / generate / split / install / qa
 Run from the Image Maker repo root (or set IMAGE_MAKER_ROOT).
 Examples:
   python skills/pose-from-image/scripts/pose_from_image.py prepare \
-    --dataset submodules/image-maker-reference/datasets/bitch_pose.json \
+    --dataset submodules/image-maker-reference/datasets/people/bitch_pose.json \
     --category bitch_pose --workspace data/20261221/pose-from-image/bitch
   python skills/pose-from-image/scripts/pose_from_image.py generate --workspace <ws>
   python skills/pose-from-image/scripts/pose_from_image.py split --workspace <ws>
@@ -625,7 +625,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("prepare", help="从参考数据集或图片目录生成 jobs.json")
     sp.add_argument("--workspace", required=True)
     sp.add_argument("--category", required=True, help="submodules/image-maker-poses/<category>/ 目录名")
-    sp.add_argument("--dataset", help="参考库 datasets/<kind>.json")
+    sp.add_argument("--dataset", help="参考库 datasets/<分类>/<kind>.json")
     sp.add_argument("--images", help="任意图片目录")
     sp.add_argument("--meta", help="--images 模式的元数据 JSON（按文件名/词干索引）")
     sp.add_argument("--id-prefix", help="ID 前缀（默认从 kind 推导，如 bitch_pose → bitch）")

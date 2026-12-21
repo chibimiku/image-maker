@@ -653,3 +653,9 @@ MAYLA 采集依赖可选的 Playwright/Chromium；未安装时主界面仍可启
   "local_booru_tagger_use_autocomplete_filter": true
 }
 ```
+
+## 素材检索
+
+`git submodule update --init submodules/image-maker-reference submodules/image-maker-clothes`
+
+[综合参考](submodules/image-maker-reference/README.md) 与 [服装库](submodules/image-maker-clothes/README.md) 分别维护数据集、图包和来源。两库需要对应仓库权限。资料页和 `python tools/ref_query.py search "洋伞" --media --json` 默认合并搜索，按 `library` 和 `media[].absolute_path` 定位。单库查询在子模块内运行同名工具。

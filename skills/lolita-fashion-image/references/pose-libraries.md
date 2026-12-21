@@ -36,7 +36,7 @@ python qpose.py gallery fetch --id "full_sexy_P046_side" --json
 
 如果后续使用 Qwen 的姿势控制，按 `qwen21-nsfw-pose` 自己的路线执行：照片或人物插画不适合当精确姿势参考，优先用白模线稿或 VNCCS 3D 人偶；不要让参考图把服装脱掉。
 
-## 2. submodules/image-maker-reference
+## 2. image-maker-reference 和 image-maker-clothes
 
 项目内的统一参考资料库，包含 pose / act / fashion / wlw / lesbian / bdsm / prop / taboo 等 kinds。先查本地索引，需要图时再解包。
 
@@ -51,13 +51,14 @@ python tools/ref_query.py search "洋伞" --kind fashion --media --json
 python tools/ref_query.py prompt <id...> --json
 
 # 查看图
-python tools/ref_query.py show <id> --media --json
+python tools/ref_query.py show <id> --json
 ```
 
-图片在 `submodules/image-maker-reference/media/`，缺失时解包：
+图片按 `library` 分库，优先读 `media[].absolute_path`，缺失时解包：
 
 ```powershell
 python submodules/image-maker-reference/tools/unpack_media.py
+python submodules/image-maker-clothes/tools/unpack_media.py
 ```
 
 使用原则：
@@ -72,7 +73,7 @@ python submodules/image-maker-reference/tools/unpack_media.py
 
 > 这轮要指定动作/构图吗？可以从这些素材库里挑：
 > 1. `qwen21-nsfw-pose` 姿势图谱（全身单人・性感系 / 双人缠绵 / 站姿 / 坐姿 / 跪立 / 趴卧等，可按关键词或编号选）；
-> 2. `submodules/image-maker-reference`（pose / act / fashion / wlw / bdsm 等，可检索）；
+> 2. `submodules/image-maker-reference` 与 `submodules/image-maker-clothes`（pose / act / fashion / wlw / bdsm 等，可检索）；
 > 3. 你直接给动作、构图或本地参考文件夹；
 > 4. 不指定，由我按场景设计，会避开默认站桩，并把动作和取景写清楚。
 

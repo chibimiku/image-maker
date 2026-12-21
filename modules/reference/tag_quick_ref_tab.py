@@ -9,14 +9,13 @@ tag 速查组件（资料 Tab 项）
 - 右侧详情面板展示中文翻译、说明、别名、分级、相关条目、来源与图片预览
 - 一键复制标签（用于拼 prompt）、一键打开 Danbooru Wiki 来源页
 
-数据默认来自 submodule：submodules/image-maker-reference/datasets
+默认读取 image-maker-reference 与 image-maker-clothes 两个子模块
 （若不存在则回退到旧的 modules/reference/data）。
 """
 
 import os
 import json
 import html
-import glob
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QUrl
@@ -50,6 +49,11 @@ class TagQuickRefWidget(QWidget):
     def __init__(self, data_dir=None, parent=None):
         super().__init__(parent)
         self.data_dir = data_dir or DATA_DIR
+        self.data_dirs = [Path(self.data_dir)]
+        if not data_dir and not os.environ.get("IMAGE_MAKER_REFERENCE_DATASETS"):
+            clothes = Path(REPO_ROOT) / "submodules/image-maker-clothes/datasets"
+            if clothes.is_dir():
+                self.data_dirs.append(clothes)
         # 数据集目录是 <repo>/datasets 时，媒体路径相对于 <repo> 根目录
         self.media_base = os.path.dirname(os.path.abspath(self.data_dir))
         self.datasets = []          # 加载的每个 JSON 数据集 dict
@@ -132,6 +136,21 @@ class TagQuickRefWidget(QWidget):
         self.show_hint()
 
     # ------------------------------------------------------------- 数据加载
+    @staticmethod
+    def _resolve_media(node, base):
+        if isinstance(node, list):
+            for child in node:
+                TagQuickRefWidget._resolve_media(child, base)
+        elif isinstance(node, dict):
+            media = node.get("media") or []
+            for i, item in enumerate(media):
+                if isinstance(item, str) and item:
+                    media[i] = str(base / item)
+                elif isinstance(item, dict) and item.get("path"):
+                    item["path"] = str(base / item["path"])
+            for key in ("groups", "items", "children"):
+                TagQuickRefWidget._resolve_media(node.get(key), base)
+
     def reload_datasets(self):
         """扫描 data 目录下所有含 groups 的 *.json，作为独立数据源加入下拉框。"""
         self.datasets = []
@@ -139,9 +158,16 @@ class TagQuickRefWidget(QWidget):
         self.dataset_combo.blockSignals(True)
         self.dataset_combo.clear()
         self.dataset_combo.addItem("全部数据源（跨库搜索）", "__all__")
-        json_files = sorted(glob.glob(os.path.join(self.data_dir, "*.json")))
+        json_files = []
+        for folder in self.data_dirs:
+            registry = folder / "library.json"
+            if registry.is_file():
+                entries = json.loads(registry.read_text(encoding="utf8"))["datasets"]
+                json_files.extend((folder / d["file"], folder.parent) for d in entries)
+            else:
+                json_files.extend((p, folder.parent) for p in sorted(folder.glob("*.json")))
         select_index = 0
-        for path in json_files:
+        for path, base in json_files:
             try:
                 with open(path, "r", encoding="utf-8") as f:
                     data = json.load(f)
@@ -150,7 +176,9 @@ class TagQuickRefWidget(QWidget):
                 continue
             if not isinstance(data, dict) or not isinstance(data.get("groups"), list):
                 continue
-            data["_file_path"] = path
+            data["_file_path"] = str(path)
+            if base.resolve() != Path(self.media_base).resolve():
+                self._resolve_media(data, base)
             self.datasets.append(data)
             title = data.get("title", os.path.basename(path))
             label = f"{data.get('title_zh', title)} ({title})"
@@ -251,7 +279,7 @@ class TagQuickRefWidget(QWidget):
             self.tree.addTopLevelItem(ds_item)
             ds_item.setExpanded(True)
         self.status_label.setText(
-            f"全部数据源：共 {self._total_tags} 个标签 · {len(self.datasets)} 个数据集 · 目录: {self.data_dir}"
+            f"全部数据源：共 {self._total_tags} 个标签 · {len(self.datasets)} 个数据集 · 目录: {', '.join(map(str, self.data_dirs))}"
         )
 
     def _add_node(self, parent_item, node):

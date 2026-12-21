@@ -32,8 +32,8 @@ ROUND3_SPEC = os.path.join("prompts", "wardrobe", "round3", "spec")
 ROUND4_SPEC = os.path.join("prompts", "wardrobe", "round4", "spec")
 ROUND4_PLANNING = os.path.join("prompts", "wardrobe", "round4", "planning.json")
 ROUND4_REQUESTS = os.path.join("prompts", "wardrobe", "round4", "requests")
-SELECTION = os.path.join("submodules", "image-maker-reference", "sources", "wardrobe-research", "wardrobe-round4-prep", "selection.json")
-PREP_DIR = os.path.join("submodules", "image-maker-reference", "sources", "wardrobe-research", "wardrobe-round4-prep")
+SELECTION = os.path.join("submodules", "image-maker-clothes", "sources", "wardrobe-research", "wardrobe-round4-prep", "selection.json")
+PREP_DIR = os.path.join("submodules", "image-maker-clothes", "sources", "wardrobe-research", "wardrobe-round4-prep")
 SCORE_TEMPLATE = os.path.join("prompts", "wardrobe", "round4", "templates", "score-round4.md")
 
 
@@ -81,7 +81,7 @@ class SpecHashStaysBackwardsCompatible(unittest.TestCase):
     def test_round3_spec_hash_is_unchanged_after_parameterisation(self):
         # Git normalizes historical CRLF files. Bind the portable LF projection
         # while retaining the original byte digest in the archived report.
-        recorded = load("submodules/image-maker-reference/sources/wardrobe-research/portable-spec-digest.json")
+        recorded = load("submodules/image-maker-clothes/sources/wardrobe-research/portable-spec-digest.json")
         with patch("utils.wardrobe_experiment.sha256_file", side_effect=lambda path:
                    hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()):
             self.assertEqual(spec_hash(ROUND3_SPEC), recorded["round3_spec_lf_sha256"])

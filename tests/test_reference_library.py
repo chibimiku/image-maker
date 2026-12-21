@@ -97,3 +97,22 @@ def test_fashion_references():
     rows = json.loads(result.decode("utf-8"))["data"]["results"]
     assert any(row["id"].startswith("fashion:sorachan_lolita-") for row in rows)
     assert all(row["kind"] == "fashion" for row in rows)
+
+    assert all(row["library"] == "image-maker-clothes" for row in rows)
+    assert any("image-maker-clothes" in m["absolute_path"] for row in rows for m in row["media"])
+
+
+def test_combined_library_count():
+    from modules.reference.tag_quick_ref_tab import TagQuickRefWidget
+    folders = [REF, REF.with_name("image-maker-clothes")]
+    datasets = []
+    ids = []
+    for folder in folders:
+        datasets.extend(json.loads((folder / "datasets/library.json").read_text("utf8"))["datasets"])
+        ids.extend(row["id"] for row in json.loads((folder / "datasets/index.json").read_text("utf8"))["records"])
+    out = subprocess.check_output([sys.executable, str(ROOT / "tools/ref_query.py"), "stats", "--json"])
+    assert json.loads(out)["data"]["counts"]["total"] == len(ids) == len(set(ids))
+    _qapp()
+    widget = TagQuickRefWidget()
+    assert len(widget.datasets) == len(datasets)
+    assert any("image-maker-clothes" in d["_file_path"] for d in widget.datasets)

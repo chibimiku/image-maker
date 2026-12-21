@@ -12,7 +12,7 @@ description: 把已有参考图（人物照片 / 插画 / 图集）转成姿势�
 ## 路径约定
 
 - 姿势库：`submodules/image-maker-poses/`（总索引 `INDEX.md`，分类 `<category>/{image,depth,catalog.json}`）
-- 参考库：`submodules/image-maker-reference/`（数据集 `datasets/<kind>.json`，图片 `media/<kind>/images/`，其余说明 `sources/<kind>/`）
+- 参考库：`submodules/image-maker-reference/`（数据集 `datasets/<分类>/<kind>.json`，图片 `media/<kind>/images/`，其余说明 `sources/<kind>/`）
 - 本技能脚本：`skills/pose-from-image/scripts/pose_from_image.py`
 - 提示词模板：`skills/pose-from-image/references/sheet_prompt.md`
 - 线稿风格参考图：`skills/pose-from-image/references/style_ref_lineart.png`
@@ -34,7 +34,7 @@ description: 把已有参考图（人物照片 / 插画 / 图集）转成姿势�
 
 ```powershell
 & $py $tool prepare `
-  --dataset submodules/image-maker-reference/datasets/bitch_pose.json `
+  --dataset submodules/image-maker-reference/datasets/people/bitch_pose.json `
   --category bitch_pose `
   --workspace data/20261221/pose-from-image/bitch
 ```
