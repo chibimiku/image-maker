@@ -34,7 +34,7 @@
   **`.venv` 已于 2026-09 删除**——它只有 pip/setuptools，从未安装任何项目依赖，不要再创建或提及虚拟环境。
 - 启动 GUI：`python app.py`（主界面）；`python make-pic.py`（赛博暖暖）；`python sd-make-pic.py`（SD 工作流单窗）；`python publish_server.py`（发布 Server，默认端口 18765）。
 - 后台跑批量/长任务必须加 `-u`（`python -u ...`），否则 stdout 被缓冲看不到进度。
-- **跑 pytest / 任意 python 命令时，禁止给命令套管道或重定向**：`python ... | Select-Object`、`python ... > out.txt 2>&1`、`python ... 2>&1` 这三种写法都会让 PowerShell 为原生进程（python.exe）开匿名管道；在本机沙箱（workspace-write）下这个 spawn 会被直接拒绝，表现为 `Program 'python.exe' failed to run: Access is denied` 或 `[sandbox: file access denied under workspace-write mode]`。
+- **跑 pytest / 任意 python 命令时，禁止给命令套管道或重定向**：`python ... | Select-Object`、`python ... > out.txt 2>&1`、`python ... 2>&1` 这三种写法都会让 PowerShell 为原生进程（python.exe）开命名管道（`\\.\pipe\LOCAL\dotnet_*`）；在本机沙箱（workspace-write）下这个 spawn 会被直接拒绝，表现为 `Program 'python.exe' failed to run: Access is denied` 或 `[sandbox: file access denied under workspace-write mode]`。
   - 而放宽权限是「按命令一次性授权」（不是会话级粘性），所以每次这么写都会弹一次确认窗，纯属浪费——**测试本身不需要任何越权**。
   - 正确写法：`python -m pytest -q -p no:cacheprovider`，输出交给终端/工具回传即可；确实要落日志时，让 python 自己用 `open()` 写工作区文件（如 `cache/temp/xxx.log`），不要用 shell 重定向。
 - 禁止在项目里 `pip install` 到系统 Python 以外的环境；依赖清单在 `requirements.txt` / `requirements-dev.txt`（pytest）。
