@@ -38,3 +38,5 @@ python tools/ref_query.py prompt bdsm:service_protocol bdsm:positive_feedback --
 从项目根运行 `git submodule update --init submodules/image-maker-reference submodules/image-maker-clothes`。图片缺失时运行 `python submodules/image-maker-reference/tools/unpack_media.py`。洋装图册用 `python submodules/image-maker-clothes/tools/unpack_media.py --only lolita-x-references`。
 
 检索示例为 `python tools/ref_query.py search "洋伞" --kind fashion --media --json`。迁移对照表见 [migration.json](../../submodules/image-maker-reference/sources/migration.json)，路径相对 Image Maker 项目根。模型实验报告、应用截图、运行提示词、测试夹具和独立画风子模块保持原职责。
+
+服装按类型检索，如 `python tools/ref_query.py search "情趣内衣" --category lingerie --media --json`。JK 制服用 `--category jk`，汉服用 `--category hanfu`。[各类对应图包](../../submodules/image-maker-clothes/README.md)。

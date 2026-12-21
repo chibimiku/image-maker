@@ -33,7 +33,7 @@
 缺库时从仓库根执行 `git submodule update --init submodules/<库名>`，只初始化所需库。先查索引，按 ID 找原图并打开核对。按用途区分角色、衣装、姿势、表情和画风，记录附件顺序。仅供观察的图不自动上传。
 
 - **角色** `submodules/image-maker-characters`。`data/char` 是其链接，缺失时用 `python tools/link_char_submodule.py`。创建、扩写或出图前先跑 `python tools/char_list.py` 或查 `data/char/character_index.json`。可加 `--tag "<姓名或ID>"` 筛选。按 ID 读 `profile_file`，查分类 README 与 `data/char/<category>/<asset_dir>/` 的三视图、服装和 `reference_assets`。索引路径相对仓库根，档案内相对路径从档案所在目录解析。复用已有角色。新增时同步分类与总索引 JSON、Markdown，角色文件提交到子模块，主仓只记指针。
-- **服装** `submodules/image-maker-clothes`。查 `datasets/brands/`（汉服、JK、Emu）、`datasets/outfits/`（洋装、泳装、细节）、`datasets/lolita/`（洋装与 JK 姿势）、`datasets/fantasy/`（特殊衣装）。来源见 `sources/` 下的 `lolita-x-references/sources.csv`、`wardrobe-research/`、`wardrobe-study/`。
+- **服装** `submodules/image-maker-clothes`。按类型查 `datasets/<分类>/`，如 `jk`、`hanfu`、`lingerie`（情趣内衣）、`lolita`、`qipao`、`swimwear`。检索用 `--category lingerie` 等。图包和来源看服装库 README，内衣图包为 `fashion-details`、`emuproject`。
 - **综合参考** `submodules/image-maker-reference`。姿态、表情、道具、美术按 `datasets/library.json` 查分类。表情用 `--dataset face_expressions` 加 `--subcategory` 或 `--intensity`，只借表情。下例首条跨两库检索，按 `library` 区分，优先用 `media[].absolute_path`。缺图才在所属库按 ID 解包，明文不入库。服装库默认从同级私有参考库读取解包密码。
 
 ```powershell
