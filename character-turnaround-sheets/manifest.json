@@ -1,0 +1,80 @@
+{
+  "batch": "character-turnaround-sheets",
+  "date": "2026-12-21",
+  "engine": "Seedream 5.5 (doubao-seedream-5-5-261028)",
+  "size": "2304x1536",
+  "watermark": false,
+  "count": 4,
+  "items": [
+    {
+      "char": "celestine_astrea",
+      "char_zh": "塞莱丝汀·阿斯特蕾亚",
+      "type": "mask_turnaround",
+      "type_zh": "虫面具·人设三视图",
+      "file": "celestine_astrea_mask_turnaround.png",
+      "path": "C:/code/image-maker/character-turnaround-sheets/celestine_astrea_mask_turnaround.png",
+      "width": 2304,
+      "height": 1536,
+      "sha256": "7dd8f517a5bd26f58eaf20f53a8aaa3226103c8ac63fb593d328d633652c7e16",
+      "bytes": 4594547,
+      "engine": "doubao-seedream-5-5-261028",
+      "reference_images": [
+        "C:\\code\\image-maker\\data\\char\\girls-guro\\celestine_astrea\\anchors\\turnaround-v4.png",
+        "C:/code/image-maker/character-turnaround-sheets/ref_mask_celestine.png"
+      ],
+      "prompt": "Character turnaround reference sheet, landscape 3:2, high-resolution 2D anime illustration, clean lineart and soft cel-shading. Create THREE full-body views of the SAME adult woman arranged horizontally from left to right on a plain seamless background: FRONT view facing the viewer, SIDE profile view, BACK view. Equal scale, consistent proportions, head-to-toe framing, both shoes fully visible, neutral standing pose with arms relaxed at her sides, soft even studio lighting, no action poses. No text, no labels, no logos, no watermark, no frame, no inset photos, no collage panels.\n\nUse Image 1 as the authoritative reference for her identity, body proportions, face, hairstyle, eyes and three-view layout: adult princess Celestine, long pale ice-blue wavy hair parted in the middle, pale blue eyes, silver aquamarine heart-shaped tiara with blue jewel earrings. Her normal outfit in Image 1: navy and ivory maxi princess dress, navy Celestial-print over-the-knee stockings, navy 15cm needle-heel Mary-Jane shoes with ribbon bows. Keep her hair, face, tiara, eyes, dress, stockings and shoes exactly the same as Image 1.\n\nUse Image 2 ONLY as the design reference for the living insect mask. In ALL THREE views she wears an insect respirator mask that covers ONLY her nose and mouth: a glossy dark chitin-and-leather-textured segmented faceplate shaped like insect mouthparts, with small curved insect mandible claws gripping her cheeks, while her eyes, eyebrows, forehead and the entire upper half of her face stay completely uncovered and visible. One very long flexible ribbed segmented tentacle-like breathing tube extends from the front of the mask, about as long as her torso, curving downward and outward. The mask and long tube must be clearly visible in every view: front view tube curling to one side, side view tube extending forward and down, back view tube passing beside her body. Do not copy the pose, background, blood, wounds, tears, fluids, insects or expression from Image 2; draw the mask as a clean polished design on the neutral standing figure. Calm neutral expression, eyes open. Same art style, same background and same three-view layout as Image 1."
+    },
+    {
+      "char": "iris_fairy",
+      "char_zh": "艾莉丝·妖精公主",
+      "type": "mask_turnaround",
+      "type_zh": "虫面具·人设三视图",
+      "file": "iris_fairy_mask_turnaround.png",
+      "path": "C:/code/image-maker/character-turnaround-sheets/iris_fairy_mask_turnaround.png",
+      "width": 2304,
+      "height": 1536,
+      "sha256": "39c32dd4d4f5facc10eb98eec720c247695c09dd6ad574900bee202cca7cd6a6",
+      "bytes": 4102938,
+      "engine": "doubao-seedream-5-5-261028",
+      "reference_images": [
+        "C:\\code\\image-maker\\data\\char\\girls-guro\\iris_fairy\\anchors\\turnaround-v1.png",
+        "C:/code/image-maker/character-turnaround-sheets/ref_mask_iris.png"
+      ],
+      "prompt": "Character turnaround reference sheet, landscape 3:2, high-resolution 2D anime illustration, clean lineart and soft cel-shading. Create THREE full-body views of the SAME adult woman arranged horizontally from left to right on a plain seamless background: FRONT view facing the viewer, SIDE profile view, BACK view. Equal scale, consistent proportions, head-to-toe framing, both shoes fully visible, neutral standing pose with arms relaxed at her sides, soft even studio lighting, no action poses. No text, no labels, no logos, no watermark, no frame, no inset photos, no collage panels.\n\nUse Image 1 as the authoritative reference for her identity, body proportions, face, hairstyle and eyes: adult fairy princess Iris, luminous pearl-white waist-length wavy hair with half-up twin tails and pastel pink, lavender and sky-blue gradient tips, inward-curving sidelocks, opalescent pink-blue-violet eyes, pointed fairy ears. Her normal outfit in Image 1: four large translucent iridescent butterfly wings, white Rococo Sweet Lolita short dress, white lace short gloves, white printed over-the-knee stockings, white glitter Mary-Jane high heels with crystal heels, and her heart-shaped opal wand held upright in her left hand. Keep her hair, face, wings, dress, stockings, shoes, gloves and wand exactly the same as Image 1.\n\nUse Image 2 ONLY as the design reference for the living insect mask. In ALL THREE views she wears an insect respirator mask that covers ONLY her nose and mouth: a glossy dark chitin-and-leather-textured segmented faceplate shaped like insect mouthparts, with small curved insect mandible claws gripping her cheeks, while her eyes, eyebrows, forehead and the entire upper half of her face stay completely uncovered and visible. One very long flexible ribbed segmented tentacle-like breathing tube extends from the front of the mask, about as long as her torso, curving downward and outward. The mask and long tube must be clearly visible in every view: front view tube curling to one side, side view tube extending forward and down, back view tube passing beside her body. Do not copy the pose, background, blood, wounds, tears, fluids, insects or expression from Image 2; draw the mask as a clean polished design on the neutral standing figure. Calm neutral expression, eyes open. Same art style, same background and same three-view layout as Image 1."
+    },
+    {
+      "char": "celestine_astrea",
+      "char_zh": "塞莱丝汀·阿斯特蕾亚",
+      "type": "leather_insect_set_turnaround",
+      "type_zh": "黑色皮革虫子文胸+内裤·人设三视图",
+      "file": "celestine_astrea_leather_insect_set_turnaround.png",
+      "path": "C:/code/image-maker/character-turnaround-sheets/celestine_astrea_leather_insect_set_turnaround.png",
+      "width": 2304,
+      "height": 1536,
+      "sha256": "9573f58fa049d2a520613de903f440ff3cf20449191960818ea56211b1488b1b",
+      "bytes": 4067791,
+      "engine": "doubao-seedream-5-5-261028",
+      "reference_images": [
+        "C:\\code\\image-maker\\data\\char\\girls-guro\\celestine_astrea\\anchors\\turnaround-v4.png"
+      ],
+      "prompt": "Character turnaround reference sheet, landscape 3:2, high-resolution 2D anime illustration, clean lineart and soft cel-shading. Create THREE full-body views of the SAME adult woman arranged horizontally from left to right on a plain light warm-grey seamless background: FRONT view facing the viewer, SIDE profile view, BACK view. Equal scale, consistent proportions, head-to-toe framing, both shoes fully visible, neutral standing pose with arms relaxed at her sides, soft even studio lighting, no action poses. No text, no labels, no logos, no watermark, no frame, no inset photos, no collage panels.\n\nUse Image 1 as the authoritative reference for her identity, body proportions, face, hairstyle, eyes, legwear, shoes and three-view layout: adult princess Celestine, long pale ice-blue wavy hair parted in the middle, pale blue eyes, silver aquamarine heart-shaped tiara with blue jewel earrings; her navy Celestial-print over-the-knee stockings and her navy 15cm needle-heel Mary-Jane shoes with ribbon bows must match Image 1 exactly.\n\nShe wears a matching glossy black leather-textured insect-themed two-piece set ONLY: a molded black leather bra with two smooth glossy black rounded cups, dark segmented leather straps over the shoulders and small curved insect-leg-like tendrils at the outer sides of the cups; and a high-waisted glossy black leather brief with a smooth shaped central front panel, small silver buckles at the hips and three short curved glossy black tentacle tubes hanging from the front center. The ONLY black leather items in the whole picture are this bra and this brief. Her legs are bare skin above the stockings and show ONLY the navy Celestial-print over-the-knee stockings and the navy needle-heel Mary-Jane shoes from Image 1. DO NOT add thigh-high boots, leather thigh cuffs, chaps, garters, leg straps, gloves, sleeves, capes or any other extra garment. The dress, blouse, skirt, corset, puffed sleeves and skirt ribbons from Image 1 are completely removed; her shoulders, arms, upper chest, midriff, back and upper thighs are bare. Clean polished character-design sheet: no blood, no wounds, no fluids, no chains, no insect creatures, calm neutral expression, eyes open. In the back view show the bra back strap and closure and the back of the high-waisted brief. Same face, hair, tiara, earrings, sock print, shoes, art style, background and three-view layout as Image 1."
+    },
+    {
+      "char": "iris_fairy",
+      "char_zh": "艾莉丝·妖精公主",
+      "type": "leather_insect_set_turnaround",
+      "type_zh": "黑色皮革虫子文胸+内裤·人设三视图",
+      "file": "iris_fairy_leather_insect_set_turnaround.png",
+      "path": "C:/code/image-maker/character-turnaround-sheets/iris_fairy_leather_insect_set_turnaround.png",
+      "width": 2304,
+      "height": 1536,
+      "sha256": "916270a849e3c0abcc5208abb6c617fc9cedc6c373ca167ebff13e2fabaca92a",
+      "bytes": 4100913,
+      "engine": "doubao-seedream-5-5-261028",
+      "reference_images": [
+        "C:\\code\\image-maker\\data\\char\\girls-guro\\iris_fairy\\anchors\\turnaround-v1.png"
+      ],
+      "prompt": "Character turnaround reference sheet, landscape 3:2, high-resolution 2D anime illustration, clean lineart and soft cel-shading. Create THREE full-body views of the SAME adult woman arranged horizontally from left to right on a plain light warm-grey seamless background: FRONT view facing the viewer, SIDE profile view, BACK view. Equal scale, consistent proportions, head-to-toe framing, both shoes fully visible, neutral standing pose with arms relaxed at her sides, soft even studio lighting, no action poses. No text, no labels, no logos, no watermark, no frame, no inset photos, no collage panels.\n\nUse Image 1 as the authoritative reference for her identity, body proportions, face, hairstyle, eyes, wings and three-view layout: adult fairy princess Iris, luminous pearl-white waist-length wavy hair with half-up twin tails and pastel pink, lavender and sky-blue gradient tips, inward-curving sidelocks, opalescent pink-blue-violet eyes, pointed fairy ears, four large translucent iridescent butterfly wings.\n\nShe wears ONLY a matching glossy black leather-textured insect-themed two-piece set: a molded black leather bra with two smooth glossy black rounded cups, dark segmented leather straps over the shoulders, and small curved insect-leg-like tendrils framing the outer edges of the cups; plus a matching high-waisted glossy black leather brief with a smooth shaped central front panel and three short curved glossy black tentacle tubes hanging at the front center. The set has a refined dark-fantasy costume-design look. Keep ONLY these items from Image 1: her white printed over-the-knee stockings, her white glitter Mary-Jane high heels with crystal heels, her white lace short gloves, her four iridescent butterfly wings, her hair ribbons and her heart-shaped opal wand. Remove the dress, blouse, skirt, corset, puffed sleeves and all skirt ribbons from Image 1; her shoulders, arms, upper chest, midriff, back and legs are bare apart from the black set, gloves, stockings and accessories. Clean polished character-design sheet: no blood, no wounds, no fluids, no chains, no insect creatures, calm neutral expression, eyes open. In the back view show the bra back strap and closure and the back of the high-waisted brief. Same face, hair, accessories, sock print, shoes, art style, background and three-view layout as Image 1."
+    }
+  ]
+}
