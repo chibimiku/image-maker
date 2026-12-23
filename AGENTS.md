@@ -6,7 +6,7 @@
 
 ## 1. Windows 环境与项目边界
 
-- 统一用系统 Python 3.10（`C:\Program Files\Python310\python.exe`），后台加 `-u`。本机联网验证用 Python。
+- 统一用 `python`（当前环境 PATH 中的解释器，后台加 `-u`）。本机联网验证用 Python。
 - **PowerShell 直接运行 Python，禁止套管道和重定向**（含 `| Select-Object`、`>`、`2>&1`）。遇 DSH 沙盒拒绝 `dotnet_…` 命名管道，去掉管道再跑，不要为此提权。日志由 Python 写入 `cache/temp/`。
 - 业务进 `modules/`，共用逻辑进 `utils/`，同类 CLI 合并到 `tools/`，模板放 `prompts/`，用 `utils/prompt_loader.py` 读取。禁止一次性脚本。
 - 模型、站点、尺寸等读配置。改持久化前检查 `conf/` 与模块内配置。共享 `conf/config.json` 必须读旧值、仅合并本次键、写回。密钥由环境变量或本机 `.env` 提供，只在内存解析，禁止写入跟踪文件、界面或日志，显示时用 `mask_secret`。
@@ -20,12 +20,15 @@
 
 按需组合。例如画指定角色穿汉服，先用 `character-image` 核对人物，再用 `lolita-fashion-image` 找衣装，姿势和画风另查下表。只要求找素材时交付来源与路径，停在检索。技能里的旧环境示例按第 1 节执行。
 
+- **既定 CP / 百合约束**：画百合、双人或多人亲密图前先查角色档案的 `relationships`、`relationship_note` 与分类 README；已有 CP（如 A×B）不得改成 A×C、A×B×C 或加入第三者。仅当用户当轮明确要求“拆 CP / 换配对 / 新组合”时照办，否则保持原配、其他角色不入画。
+
 | 需求 | 仓库技能 |
 |---|---|
 | 列角色、按人设出图、角色 × 场景 × 怪物卡 | `character-list`、`character-image`、`adventure-scene-cards` |
 | 洋装、汉服、JK、旗袍、袜鞋与穿搭 | `lolita-fashion-image`，分品类来源见该技能的 `references/fashion-sources.md` |
 | 找多角度姿势、将来图转成白模和深度图入库 | `qwen21-nsfw-pose`、`pose-from-image` |
 | 英文场景提示词、视频抽帧取参考 | `prompt-forge`、`video-highlights` |
+| 收集人物参考图（微博/推特，约 50 张差异选图并入库角色库） | `character-photo-ref` |
 | MiniMax H3 提示词、画风、分步编辑 | `h3-image-prompt-writing`、`minimax-h3-style`、`h3-image-edit-pipeline` |
 
 ### 五个素材子模块（`submodules/`）
@@ -44,7 +47,7 @@ python submodules/image-maker-clothes/tools/unpack_media.py --only lolita-x-refe
 - **配对姿势** `submodules/image-maker-poses`。从 `INDEX.md` 选分类，读 `<分类>/catalog.json`，按检索词和角度筛选。以分类目录为基准打开同一 ID 的 `原图`、`深度图`。扩库优先 Nano Banana 3，其次 Seedream。核对配对、留白与深度图白边，更新分类和总索引。废稿、报告不入采用集。
 - **画风** `submodules/image-maker-artstyle`。用所选入口的 `--list-styles` 查启用项。优先读本机 `conf/config-styles.json`，版本化预设见子模块 `config-styles.json`，按 `ref_image` 找图，素材在 `references/`。Seedream 缺本地文件可回退到子模块。同步见第 9 节。
 
-其他角度可查 `python skills/qwen21-nsfw-pose/scripts/gallery_poses.py list --query 站姿 --angle front --limit 5`。在该技能的 `pose_library/gallery_poses/` 查 `catalog.json`，本地文件看 `manifest.json` 的 `image`、`depth`（相对技能根）。VNCCS 骨骼姿势另看 `pose_library/local_user_poses/` 与本机已有的 `pose_library/vnccs_library/`。
+其他角度可查 `python -X utf8 skills/qwen21-nsfw-pose/scripts/gallery_poses.py list --query 站姿 --angle front --limit 5`：画廊目录在 `skills/qwen21-nsfw-pose/pose_library/gallery_poses/catalog.json`，`fetch` 后的图与深度图落在同级 `images/`、`depth/`。VNCCS 骨骼姿势用 `python skills/qwen21-nsfw-pose/qpose.py pose list --query <词>` 或 `python skills/qwen21-nsfw-pose/scripts/run_vnccs_ui.py --list-poses` 查，本机精选姿势 JSON 在 `skills/qwen21-nsfw-pose/pose_library/local_user_poses/`。
 
 ### 输出目录与复用
 
@@ -120,7 +123,7 @@ python tools/analysis_gpt_run.py --json "<分析结果>" --style "<预设>" --mo
 
 - 新图用 `--app-settings` 读取 GPT 页保存的站点、模型、画风、尺寸、画质和格式。当次指定项分别用 `--site`、`--model`、`--style`、`--size`、`--quality`、`--output-format` 覆盖。站点与令牌分组决定可用模型，核对 `--list-sites`，需要查询时用同站点 `--list-models`，不要照搬旧实验的型号。
 - 编辑将完整原图放在第一张 `--image`，每轮只接受完整新图或保留上一步整图。允许参考裁片示范笔触，禁止把编辑结果裁块、羽化或贴回。普通生图先交付首图，要求修线时可做一次整图定向编辑。
-- 从素材创作时保留实际可见的姿势、接触、遮挡与构图。已有分析 JSON 就复用它。`--first-pass-mode` 可选 `auto`、`generate`、`edits`。只跑首图用 `--first-pass-only` 并指定 `--output-dir`。检查实际重绘请求时用 `--effective-request-only` 搭配 `--base-image`，单看分析入口的预检不足以验证最终重绘正文。
+- 从素材创作时保留实际可见的姿势、接触、遮挡与构图。已有分析 JSON 就复用它。`tools/analyze_fashion.py` 与 `tools/analysis_gpt_run.py` 支持 `--first-pass-mode`（`auto`、`generate`、`edits`）；`analysis_gpt_run.py` 只跑首图用 `--first-pass-only` 并指定 `--output-dir`，检查实际重绘请求时用 `--effective-request-only` 搭配 `--base-image`，单看分析入口的预检不足以验证最终重绘正文。
 - 若旧配置缺少 `apis.aigc-2d-gpt` 和 `gpt_image_workflow`，且本次沿用 AIGC2D 同站共享密钥，可仅在当前 PowerShell 进程设置 `$env:IMAGE_MAKER_AIGC_2D_GPT_BASE_URL='https://new.aigc2d.com/v1'` 和 `$env:IMAGE_MAKER_AIGC_2D_GPT_ENV_SLUG='aigc2d'`，显式传模型并先预检。专用密钥沿用原设置。
 
 ### MOSS-Image 可见水印
@@ -263,4 +266,4 @@ python -u tools/sd_batch_gen.py --theme-file "prompts/sd-batch/<主题>.txt" --o
 | 审计与恢复 | `test_first_image_audit_state.py`、`test_generation_checkpoint.py`、`test_refine_delivery.py` |
 | 投稿与拆组 | `test_publish_server_groups.py`、`test_publish_server_image_lookup.py`、`test_publish_variant.py`、`test_ungroup_publish.py`、`test_restore_publish_groups.py` |
 
-本项目通过 `.codex/config.toml` 将 Codex 项目指令合计上限设为 48 KiB（49,152 字节）。按 UTF-8 实际字节计，根文件尽量控制在 48,000 字节以内，若新增下级指令文件，须为其留出空间。PowerShell 可用 `(Get-Item -LiteralPath .\AGENTS.md).Length` 检查。
+根文件按 UTF-8 实际字节计尽量控制在 32 KiB 以内，若新增下级指令文件，须为其留出空间。PowerShell 可用 `(Get-Item -LiteralPath .\AGENTS.md).Length` 检查。
