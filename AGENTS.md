@@ -44,7 +44,7 @@ python tools/ref_query.py search "洋伞" --kind fashion --media --limit 5 --jso
 python submodules/image-maker-clothes/tools/unpack_media.py --only lolita-x-references
 ```
 
-- **配对姿势** `submodules/image-maker-poses`。从 `INDEX.md` 选分类，读 `<分类>/catalog.json`，按检索词和角度筛选。以分类目录为基准打开同一 ID 的 `原图`、`深度图`。扩库优先 Nano Banana 3，其次 Seedream。核对配对、留白与深度图白边，更新分类和总索引。废稿、报告不入采用集。
+- **配对姿势** 出图前查 `submodules/image-maker-poses/INDEX.md`，用 `python -X utf8 tools/ref_query.py poses "动作词" --json` 检索各分类 catalog.json，打开同 ID 的 image 与 depth。绳缚、礼仪、囚禁（imprisonment）查 bdsm_pose，写真、性感（sexy_pose）查 bitch_pose，双人查 yuri_pose。扩库首选 Nano Banana 3，其次 Seedream。核对配对、留白与深度图白边，更新分类和总索引。废稿、报告不入采用集。
 - **画风** `submodules/image-maker-artstyle`。用所选入口的 `--list-styles` 查启用项。优先读本机 `conf/config-styles.json`，版本化预设见子模块 `config-styles.json`，按 `ref_image` 找图，素材在 `references/`。Seedream 缺本地文件可回退到子模块。同步见第 9 节。
 
 其他角度可查 `python -X utf8 skills/qwen21-nsfw-pose/scripts/gallery_poses.py list --query 站姿 --angle front --limit 5`：画廊目录在 `skills/qwen21-nsfw-pose/pose_library/gallery_poses/catalog.json`，`fetch` 后的图与深度图落在同级 `images/`、`depth/`。VNCCS 骨骼姿势用 `python skills/qwen21-nsfw-pose/qpose.py pose list --query <词>` 或 `python skills/qwen21-nsfw-pose/scripts/run_vnccs_ui.py --list-poses` 查，本机精选姿势 JSON 在 `skills/qwen21-nsfw-pose/pose_library/local_user_poses/`。

@@ -414,17 +414,15 @@ def pair_qa(img: Image.Image, dep: Image.Image) -> dict:
         "depth_edge_mean": round(edge_mean, 1),
         "content_margins_ltrb": [int(m) for m in margins],
         "min_margin_px": min_margin,
-        "ok": bool(white_frac <= 0.01 and min_margin >= 6),
+        "ok": bool(white_frac <= 0.01 and edge_mean <= 150 and min_margin >= 6),
     }
 
 
-def split_sheet(path: Path) -> tuple[Image.Image, Image.Image, dict]:
+def split_sheet(path: Path, *, symmetric_panels=False) -> tuple[Image.Image, Image.Image, dict]:
     arr = np.array(Image.open(path).convert("L"))
     h, w = arr.shape
     mid, drop = find_midline(arr)
     left, right = arr[:, :mid], arr[:, mid:]
-    ib = bbox_of(left < 200) or (0, 0, left.shape[1], h)
-    frame = frame_3x4(ib, left.shape[1], h)
     # 右栏深度面板可能内缩在白色留白里：先裁出暗色面板（去掉白边与其抗锯齿亮边），
     # 再把左栏的取景框按归一化坐标映射到右面板上，保持同姿势同取景且 depth 四边无白边。
     rb = bbox_of(right < 235)
@@ -439,22 +437,58 @@ def split_sheet(path: Path) -> tuple[Image.Image, Image.Image, dict]:
     else:
         px0 = py0 = 0
         right_panel = right
-    lh, lw = left.shape
+    # 等大双栏都带外框时，左栏边界是深色面板关于整张图中线的镜像。
+    left_x = left_y = 0
     rph, rpw = right_panel.shape
+    right_x, right_y = px0, py0
+    if symmetric_panels:
+        left_x, left_y = w - mid - px0 - rpw, py0
+        end = left_x + rpw
+        if left_x < 0 or end > mid:
+            raise ValueError(f"非对称拼版，不能镜像裁框: {path}")
+        left = left[left_y:left_y + rph, left_x:end]
+        # 面板可能接近方形。先等量扩边，避免强取 3:4 时把横向伸出的手脚裁断。
+        border = round(max(rpw, rph) * 0.35)
+        left = np.pad(left, border, constant_values=255)
+        right_panel = np.pad(right_panel, border, mode="edge")
+        left_x -= border
+        left_y -= border
+        right_x -= border
+        right_y -= border
+    lh, lw = left.shape
+    ib = bbox_of(left < 200) or (0, 0, lw, lh)
+    frame = frame_3x4(ib, lw, lh)
+    rh, rw = right_panel.shape
     rbox = (
-        min(rpw - 1, int(round(frame[0] / lw * rpw))),
-        min(rph - 1, int(round(frame[1] / lh * rph))),
-        max(1, min(rpw, int(round(frame[2] / lw * rpw)))),
-        max(1, min(rph, int(round(frame[3] / lh * rph)))),
+        min(rw - 1, int(round(frame[0] / lw * rw))),
+        min(rh - 1, int(round(frame[1] / lh * rh))),
+        max(1, min(rw, int(round(frame[2] / lw * rw)))),
+        max(1, min(rh, int(round(frame[3] / lh * rh)))),
     )
     if rbox[2] - rbox[0] < 8 or rbox[3] - rbox[1] < 8:
-        rbox = (0, 0, rpw, rph)
+        rbox = (0, 0, rw, rh)
     img = Image.fromarray(left).crop(frame).resize((900, 1200), Image.Resampling.LANCZOS)
     dep = Image.fromarray(right_panel).crop(rbox).resize((900, 1200), Image.Resampling.LANCZOS)
     info = {"sheet_size": [w, h], "midline": mid, "midline_drop": round(drop, 1),
-            "left_frame": list(frame), "right_panel": [px0, py0, px0 + rpw, py0 + rph],
-            "right_frame": [rbox[0] + px0, rbox[1] + py0, rbox[2] + px0, rbox[3] + py0]}
+            "left_frame": [frame[0] + left_x, frame[1] + left_y, frame[2] + left_x, frame[3] + left_y],
+            "right_panel": [px0, py0, px0 + rpw, py0 + rph],
+            "right_frame": [rbox[0] + right_x, rbox[1] + right_y, rbox[2] + right_x, rbox[3] + right_y]}
     return img, dep, info
+
+
+def pad_pair(img: Image.Image, dep: Image.Image, scale: float) -> tuple[Image.Image, Image.Image]:
+    """Shrink the split pair and pad it (white line-art / charcoal depth) so content clears the frame."""
+    w, h = img.size
+    nw, nh = max(8, int(round(w * scale))), max(8, int(round(h * scale)))
+    lcanvas = Image.new("RGB", (w, h), (255, 255, 255))
+    lcanvas.paste(img.resize((nw, nh), Image.Resampling.LANCZOS), ((w - nw) // 2, (h - nh) // 2))
+    darr = np.array(dep.convert("L"))
+    border = np.concatenate([darr[:8].ravel(), darr[-8:].ravel(), darr[:, :8].ravel(), darr[:, -8:].ravel()])
+    dark = border[border < 110]
+    bg = int(np.median(dark)) if dark.size else 24
+    dcanvas = Image.new("L", (w, h), bg)
+    dcanvas.paste(dep.convert("L").resize((nw, nh), Image.Resampling.LANCZOS), ((w - nw) // 2, (h - nh) // 2))
+    return lcanvas, dcanvas
 
 
 def cmd_split(args) -> int:
@@ -466,7 +500,6 @@ def cmd_split(args) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     only = {s.strip() for s in args.only.split(",") if s.strip()} if args.only else None
     qa = load_json(ws / "qa.json", {}) or {}
-    n_ok = 0
     for job in jobs:
         jid = job["id"]
         if only and jid not in only:
@@ -475,17 +508,24 @@ def cmd_split(args) -> int:
         if not sheet.is_file():
             print(f"[skip] {jid}: no sheet")
             continue
-        img, dep, info = split_sheet(sheet)
-        img.save(out_dir / f"{jid}.png", "PNG")
-        dep.convert("L").save(out_dir / f"{jid}.webp", "WEBP", quality=85)
+        img, dep, info = split_sheet(sheet, symmetric_panels=args.symmetric_panels)
         q = pair_qa(img, dep)
+        if not q["ok"]:
+            for scale in (0.90, 0.84, 0.78):
+                img2, dep2 = pad_pair(img, dep, scale)
+                q2 = pair_qa(img2, dep2)
+                if q2["ok"]:
+                    img, dep, q = img2, dep2, q2
+                    info["padded_scale"] = scale
+                    break
+        img.save(out_dir / f"{jid}.png", "PNG")
+        dep.convert("L").save(out_dir / f"{jid}.webp", "WEBP", lossless=True)
         q.update(info)
         qa[jid] = q
-        if q["ok"]:
-            n_ok += 1
-        else:
+        if not q["ok"]:
             print(f"[warn] {jid}: {json.dumps(q, ensure_ascii=False)}")
     save_json(ws / "qa.json", qa)
+    n_ok = sum(bool(q.get("ok")) for q in qa.values())
     print(json.dumps({"split": len(qa), "qa_ok": n_ok, "qa_fail": len(qa) - n_ok, "dir": str(out_dir)}, ensure_ascii=False))
     return 0
 
@@ -558,7 +598,7 @@ def cmd_install(args) -> int:
         (target / "depth").mkdir(parents=True, exist_ok=True)
         save_png(img_src, target / "image" / f"{jid}.png")
         with Image.open(dep_src) as d:
-            d.convert("L").save(target / "depth" / f"{jid}.webp", "WEBP", quality=85)
+            d.convert("L").save(target / "depth" / f"{jid}.webp", "WEBP", lossless=True)
         entry = make_entry(job, jid, today)
         if jid in ids:
             catalog[ids[jid]] = entry
@@ -655,6 +695,7 @@ def build_parser() -> argparse.ArgumentParser:
     ss = sub.add_parser("split", help="2 栏拼版 → 中线切分 → 同 3:4 取景 900×1200")
     ss.add_argument("--workspace", required=True)
     ss.add_argument("--only")
+    ss.add_argument("--symmetric-panels", action="store_true", help="两栏都有相同外框时，按深度面板镜像裁左栏")
     ss.set_defaults(func=cmd_split)
 
     si = sub.add_parser("install", help="把 split 产物写入姿势库并合并 catalog.json")

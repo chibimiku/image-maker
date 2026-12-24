@@ -13,5 +13,6 @@ A smooth grayscale depth map of the SAME pose, SAME silhouette, SAME camera angl
 
 LAYOUT AND MARGINS (STRICT)
 Each figure and prop must stay fully inside its own panel with generous empty margin on all four sides — at least 6% of the panel width/height on every side. Nothing may touch, cross or be cropped by the panel edges, and nothing may cross the centre gutter. The head and feet must be fully visible inside the panel.
+Do not draw any rectangular frame, border, panel outline or picture frame around the figures or the panels. The depth panel background must be one smooth dark charcoal field with no lighter rectangular background block copied from the source photo.
 
 POSE METADATA (guidance only — the image is the ground truth): {说明} ｜ tags: {标签} ｜ angle: {角度}

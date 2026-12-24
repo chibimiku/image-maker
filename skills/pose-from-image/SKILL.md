@@ -12,9 +12,11 @@ description: 把已有参考图（人物照片 / 插画 / 图集）转成姿势�
 ## 路径约定
 
 - 姿势库：`submodules/image-maker-poses/`（总索引 `INDEX.md`，分类 `<category>/{image,depth,catalog.json}`）
+- 从主仓根目录用 `python -X utf8 tools/ref_query.py poses "动作词" --json` 查重。新增姿势用 `bdsm_pose`（含原 `imprisonment`）、`bitch_pose`（含原 `sexy_pose`）或 `yuri_pose`。旧名只用于检索。
 - 参考库：`submodules/image-maker-reference/`（数据集 `datasets/<分类>/<kind>.json`，图片 `media/<kind>/images/`，其余说明 `sources/<kind>/`）
 - 本技能脚本：`skills/pose-from-image/scripts/pose_from_image.py`
 - 提示词模板：`skills/pose-from-image/references/sheet_prompt.md`
+- 双人提示词模板：`skills/pose-from-image/references/sheet_prompt_duo.md`（源图有两个人时用 `generate --prompt-file` 指定）
 - 线稿风格参考图：`skills/pose-from-image/references/style_ref_lineart.png`
 - 中间产物（原始拼版 / 切分 / 日志）：放 `reports/` 或 `data/<日期>/pose-from-image/<batch>/`；`reports/` 已被姿势库 `.gitignore` 忽略
 
@@ -56,6 +58,7 @@ description: 把已有参考图（人物照片 / 插画 / 图集）转成姿势�
   - 左栏：把输入图的人转成**无脸白模（球关节人偶）线稿**，保留姿势、构图和必要的道具（椅/梁/镣铐/链/绳等），去掉衣服、发型、五官、颜色、背景；
   - 右栏：**同姿势、同轮廓、同机位、同取景**的灰度深度图，深灰背景铺满到四边，无白边；
   - 布局：3:2 横图，左右两个 3:4 等宽面板；**严格留白**（人物/道具离四边 ≥6%，不触框、不越过中线），无文字。
+- **双人源图**（闺蜜 / 百合 / 双人合照）：用 `--prompt-file skills/pose-from-image/references/sheet_prompt_duo.md`，要求左右两栏各保留两个白模、保持左右相对位置与接触点；单主体模板会把第二个人删掉。双人源图禁止裁成单人再转，除非用户明确只要其中一人。
 - 输出：`<ws>/sheets/<id>.png`；`<ws>/prompts/<id>.txt`（实际提示词）。断点续跑会自动跳过已有拼版。`jobs.json` 记录 `api`（来源：`Nano Banana 3` / `Seedream`）与 `status`。
 - 若某条被内容拦截或画坏，可单独重做：`generate --workspace $ws --only <id> --force`，或修改 `prompts/<id>.txt`/`jobs.json` 的 `prompt` 字段后重跑。
 
@@ -66,7 +69,9 @@ description: 把已有参考图（人物照片 / 插画 / 图集）转成姿势�
 ```
 
 - 以**列均值最大跌落**检测左右面板中线（3:2 等分回退 `w/2`）。
+- 若两栏都有等宽外框，可用 `split --symmetric-panels --only <id>` 按深度面板镜像裁出线稿。检查两张图头顶、手脚和道具的位置是否一致。
 - 用左栏线稿主体 bbox 加 10% 边距算 3:4 取景框（自动收在面板内），**左右两栏使用同一取景比例**，分别裁切后缩放为 900×1200；保存 `split/<id>.png`（RGB PNG）与 `split/<id>.webp`（灰度 WebP）。
+- 若切分后仍触框（内容贴边），`split` 会按 0.90 / 0.84 / 0.78 的比例整体缩小并在外侧补白（线稿）/补深灰（深度）直到过 QA，并在 `qa.json` 记录 `padded_scale`；这是兜底，源图取景先按模板要求留白。
 - 写入 `<ws>/qa.json`：`depth_white_band_frac`、`depth_edge_mean`、`content_margins_ltrb`、`min_margin_px`、`ok`。
 
 ### 4) qa —— 门禁
@@ -107,7 +112,7 @@ description: 把已有参考图（人物照片 / 插画 / 图集）转成姿势�
 
 ## 常见坑
 
-- **一次只处理一个主体**：提示词明确只保留输入图里的单个人；源图有多人或背景杂乱时，先裁出目标人物再做输入。
+- **单主体 vs 双人**：单人源图用默认模板（只保留一个人）；明确要保留双人互动时改用 `sheet_prompt_duo.md`，不要裁掉同伴，也不要让模型把两人合成一人。
 - **别把输入图的衣服/头发/脸带进线稿**：提示词要求转成无脸球关节白模，并去掉背景与衣着；若模型保留衣物，提高提示词约束或换一张更干净的裁切输入。
 - **严格留白**：模型容易画出触框人物；v3 提示词要求四边 ≥6% 留白，`split` 的 `min_margin_px` 会检出触框项，需重生成。
 - **depth 白边**：右栏深度必须深灰铺到边；白边=最近会污染控制，QA 不通过就重生成/裁切，不要直接入库。
