@@ -37,6 +37,36 @@ git submodule update --init submodules/image-maker-poses
 
 双击根目录的 [打开马赛克工具.bat](打开马赛克工具.bat) 启动（支持拖入图片）。手动拖框打码、Ctrl+Z 撤销/重做、保存前自动备份到 `mosaic_backups/` 并原子写入，另带 NudeNet 320n 本地自动识别性器官功能。详细用法、快捷键与备份规则见 [docs/mosaic_studio.md](docs/mosaic_studio.md)。
 
+## NovelAI（NAI）文生图与 Anlas 额度
+
+在仓库根目录直接说「用 NAI 画一位穿黄色雨衣的画家在码头写生，竖图」即可。也可以指定角色 ID、参考图、画风预设、比例或只看预检。入口见 [AGENTS.md 第 3 节](AGENTS.md)，写词见 [NAI 官方规则与实测写法](docs/novelai-prompt-guide.md)。[八张同种子对照](docs/novelai-mantis-comparison.md)展示 Puracotte 画风、分角色提示词和法杖动作的变化。
+
+在根目录 `.env` 或环境变量中设置 `NAI_KEY`，值为 NovelAI 的 Persistent API Token。已启动的 App 需要重启才能加载新的环境变量。密钥只用于请求头，无需在界面填写。
+
+- 在「图片生成 → 官方接口生图」选择「NovelAI（NAI）」，点「查询 Anlas 额度」查看订阅状态、订阅剩余、购买剩余和合计。查询仅调用 `GET /user/subscription`。
+- 要常用 NAI，在「设置 → 图片生成 API」将 API 类型选为 `novelai`。这里显示模型、尺寸和凭据来源，可跳转配置、生图或查询额度。选择会保存，提示词页自动勾选「NAI 标签格式」。只想临时用一次时，直接从官方接口生图页进入即可。
+- 「批量提示词与生图 → NAI 标签格式」用当前文本模型把中文要求写成英文正负词，按官方接口页保存的 NAI 模型组织。可编辑后逐条「送到 NAI 编辑」，或复制为 CLI 可读的 JSON。普通提示词卡片也可送到 NAI，只带入正向文字。写词需要文本 API，直接填词和生图只需 NAI 凭据。
+- 「单图内容分析 → 预览请求」可以把原始或优化描述送到 NAI 写词页，只带入文字。「单图调试生图」选择 NovelAI 可带入原文和至多一张角色图。负向词、画风、参考类型与提交参数在 NAI 编辑页核对。旧的自动生图和重绘队列不代为提交 NAI 请求。
+- 点「配置此接口」可设置模型、尺寸、步数、引导系数、采样器、噪声调度、种子、默认负向提示词及代理。默认跟随系统代理，关闭后使用项目网络设置。`IMAGE_MAKER_ANALYSIS_PROXY` 仍优先。选项保存到 `conf/config.json` 的 `official_image_apis.novelai`，默认值见 `conf/novelai-defaults.json`。
+- 「NAI 写法」可查看本地指南，「填入 Light」可载入 V4.5 Full 的负向词。「预览请求」离线显示正文和参数。种子留空时在提交时随机选择。每次「开始生成」只调用一次 `POST /ai/generate-image`，可能消耗 Anlas，超时不会自动重试。图片保存在 `data/<日期>/novelai/`。
+
+命令行与 App 共用配置。预览满意后，单次手动生图时去掉 `--dry-run`。
+
+```powershell
+python -X utf8 tools/novelai_gen.py --guide
+python -X utf8 tools/novelai_gen.py --check-config
+python -X utf8 tools/novelai_gen.py --list-models
+python -X utf8 tools/novelai_gen.py --quota
+python -X utf8 tools/novelai_gen.py --prompt "landscape, pine forest, morning mist, location, very aesthetic, masterpiece, no text" --negative-prompt-file novelai-v45-full-uc-light.txt --seed 42 --dry-run
+python -X utf8 tools/novelai_gen.py --prompt-file prompts/novelai-example.json --index 2 --dry-run
+```
+
+`--prompt-file` 支持 UTF-8 文本、单个 JSON 对象、数组和含 `prompts` 或 `jobs` 数组的对象。多条 JSON 用 `--index` 从 1 开始选一条。每条取 `prompt`、`scene` 或 `content` 中第一项非空正文，可附 `negative_prompt`。负向词优先使用命令行指定值，其次是 JSON 条目，再其次是保存的默认值。文本文件默认整篇读取，指定序号时按非空非注释行选取。可用 `--model`、`--size`、`--steps`、`--scale`、`--sampler`、`--noise-schedule` 临时覆盖参数。
+
+V4.5 可单图或双图精准参考。专用附件栏的首图可选「角色」「画风」或「角色＋画风」。CLI 使用 `--image` 和 `--reference-mode`（`character`、`style`、`"character&style"`），强度与还原度分别用 `--reference-strength` 和 `--reference-fidelity` 指定，范围 0–1。另配独立画风时将首图设为角色，在第二行选预设，或使用 `--style puracotte-style-v2 --style-strength 1 --style-fidelity 0.85`。用 `--list-styles` 列出可用画风。预览只显示本地路径。正式生成会把参考图发送到 `image.novelai.net`，每张参考图每次额外消耗 5 Anlas。见 [精准参考说明](https://docs.novelai.net/en/image/precisereference/) 和 [官方 API 文档](https://image.novelai.net/docs/)。
+
+正向词用 `场景 | 角色一 | 角色二` 分段，负向词用相同顺序，缺少的角色负向段留空。CLI 可用 `--negative-prompt-file` 读取负向文件。项目不会自动追加网页端画质词或负向预设，按模型显式填写。见 [紫晶法杖对战螳螂的原始请求与优化预览](docs/novelai-mantis-20261224.md)。
+
 ## Nano Banana 3 直接生图 CLI
 
 从仓库根目录执行。预览会校验素材和参数，去掉 `--dry-run` 后才会提交收费请求。

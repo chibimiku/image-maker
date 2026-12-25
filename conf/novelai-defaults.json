@@ -1,0 +1,22 @@
+{
+  "models": ["nai-diffusion-4-5-full", "nai-diffusion-4-5-curated", "nai-diffusion-4-full", "nai-diffusion-4-curated-preview"],
+  "samplers": ["k_euler_ancestral", "k_euler", "k_dpmpp_2s_ancestral", "k_dpmpp_2m", "k_dpmpp_sde", "k_dpmpp_2m_sde"],
+  "schedules": ["karras", "native", "exponential", "polyexponential"],
+  "reference_sizes": [[1024, 1536], [1472, 1472], [1536, 1024]],
+  "settings": {
+    "reference_mode": "character",
+    "reference_strength": 0.85,
+    "reference_fidelity": 0.5,
+    "style_strength": 0.7,
+    "style_fidelity": 0.5,
+    "base_url": "https://image.novelai.net",
+    "env_slug": "nai",
+    "timeout": 180,
+    "system_proxy": true,
+    "size": "832x1216",
+    "steps": 23,
+    "scale": 5,
+    "seed": "",
+    "negative_prompt": ""
+  }
+}

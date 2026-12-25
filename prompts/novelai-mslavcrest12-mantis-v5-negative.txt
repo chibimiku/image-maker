@@ -1,0 +1,3 @@
+lowres, worst quality, bad quality, artistic error, jpeg artifacts, washed out, film grain, color banding, multiple views, blank page, watermark, logo, lettering, reference sheet, motion blur, distant shot, excessive bloom, laser beam, light saber, gore, nudity
+| looking at viewer, back view, extra fingers, fused hands, malformed hands, overlapping hands, disconnected arms, cropped weapon, scythe, gun, sword, umbrella, insect wings
+| human face, humanoid, clothing, holding weapon, extra heads, tiny insect

@@ -105,6 +105,7 @@ conf/config.json
 conf/config-image.json
 conf/*.json
 !conf/config-autocomplete.json
+!conf/novelai-defaults.json
 
 # 私有 submodules（本地版本管理，不公开）
 .gitmodules

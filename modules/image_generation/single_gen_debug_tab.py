@@ -175,6 +175,9 @@ class GptDebugGenThread(QThread):
 
 
 class SingleGenDebugWidget(QWidget):
+    nai_requested = pyqtSignal(str, list)
+    NAI_CHANNEL = "NovelAI（NAI）"
+
     def __init__(self, img_config_getter_func, styles_getter_func, save_img_cfg_callback, ar_policy_getter_func=None, styles_reload_callback=None):
         super().__init__()
         self.get_img_config = img_config_getter_func
@@ -211,12 +214,13 @@ class SingleGenDebugWidget(QWidget):
         channel_layout = QHBoxLayout()
         channel_layout.addWidget(QLabel("生图通道:"))
         self.channel_combo = QComboBox()
-        self.channel_combo.addItems(["Gemini", "gpt-image-2"])
+        self.channel_combo.addItems(["Gemini", "gpt-image-2", self.NAI_CHANNEL])
         self.channel_combo.setToolTip(
             "Gemini：走 Gemini 直出（aspect_ratio + 画风说明 + 内容），与旧行为完全一致。\n"
             "gpt-image-2：与「图片分析」Tab 的 gpt 通道同一条组装链\n"
             "（build_first_pass_request：画风 prompt_gpt → 内容锚 → 参考图排除句 → 渲染条款），\n"
-            "并可选跑重绘/色调/加墨后处理。提示词框作为内容锚使用。"
+            "并可选跑重绘/色调/加墨后处理。提示词框作为内容锚使用。\n"
+            "NovelAI：将原文和至多一张角色图送到 NAI 编辑页。画风、负向词和尺寸在该页选择。"
         )
         self.channel_combo.currentTextChanged.connect(self._on_channel_changed)
         channel_layout.addWidget(self.channel_combo)
@@ -722,6 +726,12 @@ class SingleGenDebugWidget(QWidget):
         self._append_log(f"💾 已保存样式 '{name}'（含参考图）")
         self._refresh_style_ref_info()
 
+    def _edit_nai(self, prompt):
+        if len(self.attach_image_paths) > 1:
+            QMessageBox.warning(self, "NovelAI", "请仅保留一张角色图。独立画风图在 NAI 页面选择。")
+            return
+        self.nai_requested.emit(prompt, list(self.attach_image_paths))
+
     def generate_image(self):
         if self.prompt_optimizer.busy:
             return
@@ -729,12 +739,18 @@ class SingleGenDebugWidget(QWidget):
         if not prompt:
             QMessageBox.warning(self, "提示", "请先输入提示词。")
             return
+        if self.channel_combo.currentText() == self.NAI_CHANNEL:
+            self._edit_nai(prompt)
+            return
         if self.channel_combo.currentText().strip().startswith("gpt"):
             self._generate_via_gpt_channel(prompt)
             return
 
         self.save_img_cfg()
         _img_url, img_key, model_name, api_type = self.get_img_config()
+        if api_type == "novelai":
+            QMessageBox.information(self, "Gemini", "当前全局图片接口为 NovelAI。请切换图片 API 或选择 NAI 编辑。")
+            return
         if not img_key:
             QMessageBox.warning(self, "缺少配置", "生图 API Key 不能为空。")
             return
@@ -820,15 +836,21 @@ class SingleGenDebugWidget(QWidget):
     # ------------------------------------------------------------------ gpt-image-2 通道
     def _on_channel_changed(self, *args):
         is_gpt = self.channel_combo.currentText().strip().startswith("gpt")
+        is_nai = self.channel_combo.currentText() == self.NAI_CHANNEL
+        self.generate_btn.setText("送到 NAI 编辑" if is_nai else "生成单图")
+        for control in (self.aspect_ratio_combo, self.main_style_combo, self.style_mode_combo,
+                        self.edit_style_btn, self.select_style_ref_btn, self.clear_style_ref_btn):
+            control.setEnabled(not is_nai)
         from utils.gpt_workflow_settings import postprocess_enabled
         self.workflow_controls.set_complexity_target(active=is_gpt)
         self.post_pipeline_check.setEnabled(is_gpt and postprocess_enabled())
-        self.resolution_combo.setEnabled(not is_gpt)
+        self.resolution_combo.setEnabled(not is_gpt and not is_nai)
         self.aspect_ratio_combo.setToolTip(
             "GPT Image 2 系列按约 207 万像素计算，也可以输入具体尺寸，例如 2304x1536。"
             if is_gpt else ""
         )
         self.prompt_edit.setPlaceholderText(
+            "NAI 英文标签，用 | 分隔场景和角色…" if is_nai else
             "输入内容描述（作为内容锚）…" if is_gpt else "输入提示词…"
         )
         self.save_ui_state()

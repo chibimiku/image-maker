@@ -1,0 +1,3 @@
+lowres, bad quality, worst quality, artistic error, compression artifacts, jagged outlines, color fringing, flat lighting, muddy shadows, character sheet, multiple views, split screen, distant shot, blank background, watermark, signature, gore, nudity
+| mismatched pupils, looking at viewer, standing straight, back view, extra fingers, fused hands, broken wrist, scythe, spear, axe, curved staff, duplicate weapon, insect wings
+| humanoid, human hands, clothing, holding weapon, extra heads

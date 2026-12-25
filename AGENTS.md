@@ -2,7 +2,7 @@
 
 **修改前完整阅读 [PROJECT_REQUIREMENTS.md](PROJECT_REQUIREMENTS.md) → 本文 → 目标代码，冲突以项目要求为准。** 命令从仓库根运行，尖括号内容换成实际参数。
 
-画图找素材和输出见第 2 节，生图与交付见 3–4，投稿与恢复见 5–6，SD 和 Fashion 见 7，开发见 8–10。长期规则就地更新，批次、实验与排障记录写入 `docs/`。历史单次授权和额度不延续。
+长期规则就地更新，批次、实验与排障记录写入 `docs/`。历史单次授权和额度不延续。
 
 ## 1. Windows 环境与项目边界
 
@@ -18,7 +18,7 @@
 
 ### 按任务读 `skills/<技能名>/SKILL.md`
 
-按需组合。例如画指定角色穿汉服，先用 `character-image` 核对人物，再用 `lolita-fashion-image` 找衣装，姿势和画风另查下表。只要求找素材时交付来源与路径，停在检索。技能里的旧环境示例按第 1 节执行。
+按需组合，先核角色再找衣装。只要素材时交付来源与路径，停在检索。旧环境示例按第 1 节执行。
 
 - **既定 CP / 百合约束**：画百合、双人或多人亲密图前先查角色档案的 `relationships`、`relationship_note` 与分类 README；已有 CP（如 A×B）不得改成 A×C、A×B×C 或加入第三者。仅当用户当轮明确要求“拆 CP / 换配对 / 新组合”时照办，否则保持原配、其他角色不入画。
 
@@ -69,6 +69,7 @@ python submodules/image-maker-clothes/tools/unpack_media.py --only lolita-x-refe
 
 | 用户说法 | 默认入口 |
 |---|---|
+| 指定 NAI / NovelAI / Novel AI | 先读 [NAI 专用指南](docs/novelai-prompt-guide.md)，按模型写英文标签、分角色正负词，用 `python tools/novelai_gen.py` 逐张生成。查额度用 `--quota` |
 | “画一张”、只指定画风或指定 Seedream | Seedream 单模型 |
 | “直接 Nano Banana 3”、“多参考图直出”、“只用 Gemini”或点名 `tools/nano_banana_gen.py` | Nano Banana 3 单模型 |
 | “混合 SD+Gemini”、“混合 SD+Nano Banana 3”或沿用“用 Nano Banana 3 接口画” | Seedream 首图再用 Gemini 整图重画。明确要求直出或单模型对照时走上一行 |
@@ -150,7 +151,7 @@ python tools/analysis_gpt_run.py --json "<分析结果>" --style "<预设>" --mo
 
 ### JSON 必填项与分组边界
 
-- 每份都写 `ai_source`，以首图实际通道为准。GPT 写 `ChatGPT`，其余写 `Gemini`、`Seedream`、`MiniMax`、`MOSS` 等。Seedream 首图再用 Gemini 重画仍写 `Seedream`。
+- 每份都写 `ai_source`，以首图实际通道为准。GPT 写 `ChatGPT`，其余写 `NovelAI`、`Gemini`、`Seedream`、`MiniMax`、`MOSS` 等。Seedream 首图再用 Gemini 重画仍写 `Seedream`。
 - **默认一图一稿。** 仅当用户当轮主动要求同稿多页或明确分组时才写 `group_id`、`group_order`。同批、同风格、同主题或连续编号均不构成分组理由。保留既有分组，用户指定的组及 `uploading`、`uploaded` 组不得拆分。
 - 独立投稿省略两个分组字段。明确同稿时共用 URL 安全 ID（字母、数字、连字符、下划线）。`group_order` 从 0 连续递增，0 为封面。例如首张加 `{"group_id":"flowers-0714","group_order":0}`，第二张同 ID、序号 1。其他投稿字段照常填写。
 - chichi-pui 单图超出 `utils/publish_variant.py` 中的 `CHICHI_PUI_MAX_BYTES`（当前 10 MiB）时用 `ensure_publish_variant` 生成独立 WebP，保留原图。详见 `docs/publish/chichipui-10mb-webp.md`。分组前按实际上传文件累计字节数，优先看 `chichipui_image_path`，没有变体用原图。

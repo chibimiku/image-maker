@@ -317,6 +317,12 @@ def get_api_config(config_path=None, api_type=None):
     """获取指定API类型的配置（返回值里的 api_key 已按环境变量优先解析）。"""
     config = load_config(config_path)
     node = api_type if api_type else config.get("current_api", "whatup")
+    if node == "novelai":
+        from modules.others import official_image_api as official
+        cfg = official.official_settings_from_config(node, config, resolve_key=True)
+        cfg.update(_api_key_source=api_key_source(node, cfg), api_type=node,
+                   max_retries=0, debug_dump_full_http=False)
+        return cfg
     cfg = dict(config.get("apis", {}).get(node, {}) or {})
     resolved = resolve_api_key(cfg, node)
     # 即使没解析出 key 也保留 `api_key` 这个键（空串）：调用方 `cfg["api_key"]` 才不会 KeyError，
@@ -877,6 +883,9 @@ def list_available_models(api_type: str = None, config_path: str = None, timeout
     调用方一般再用 `pick_gpt_image_models` 过滤出 gpt-image 系列。
     """
     config = get_api_config(config_path=config_path, api_type=api_type)
+    if config.get("api_type") == "novelai":
+        from modules.others.novelai_api import MODELS
+        return list(MODELS)
     api_key = str(config.get("api_key") or "").strip()
     if not api_key:
         raise ValueError(f"apis.{api_type or 'current'} 缺少 api_key，无法获取模型列表")
@@ -2203,7 +2212,11 @@ def generate_image_whatai(prompt: str, image_paths: list = None, model: str = "n
             return_metadata=return_metadata
         )
 
+    if normalized_api_type == "novelai":
+        raise ValueError("NovelAI 请使用「官方接口生图」逐张预览并提交。")
     config = get_api_config(api_type=api_type)
+    if config.get("api_type") == "novelai":
+        raise ValueError("NovelAI 请使用「官方接口生图」逐张预览并提交。")
     # 兼容原有的 base_url 命名
     api_base = config.get("base_url", "https://api.whatai.cc/v1").rstrip('/')
     api_key = config.get("api_key")
@@ -2869,6 +2882,8 @@ def generate_image_aigc2d(prompt: str, image_paths: list = None, model: str = "g
     """
     # 从统一配置文件中加载 aigc2d 配置
     config = dict(config_snapshot) if config_snapshot is not None else get_api_config(api_type="aigc2d" if not api_type else api_type)
+    if api_type == "novelai" or config.get("api_type") == "novelai":
+        raise ValueError("NovelAI 请使用「官方接口生图」逐张预览并提交。")
 
     def _log(msg: str) -> None:
         if log_callback:
@@ -3575,6 +3590,8 @@ def generate_image_dispatch(api_type: str, **kwargs):
     各通道签名不完全一致（`face_quality_boost` 只有 aigc2d/minimax-h3 认、`output_format` 只有
     minimax-h3 / gpt-image 认），这里按目标函数的形参过滤，调用方可以传一份「超集」kwargs。
     """
+    if api_type == "novelai":
+        raise ValueError("NovelAI 请使用「官方接口生图」逐张预览并提交。")
     if is_minimax_h3_api(api_type):
         target = generate_image_minimax_h3
     elif str(api_type or "").strip().lower() == "aigc2d":

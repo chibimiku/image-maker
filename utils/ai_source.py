@@ -8,6 +8,7 @@
 - ``seedream``、``seedream-gemini``（Seedream 首图 → Gemini 重画）→ ``Seedream``
 - ``minimax-h3`` / Hailuo → ``MiniMax``
 - ``moss-image`` → ``MOSS``
+- ``novelai`` / ``nai-diffusion`` → ``NovelAI``
 
 未知通道返回空串，不编造来源。
 """
@@ -27,9 +28,11 @@ _FAMILIES = {
     "minimax": "MiniMax",
     "hailuo": "MiniMax",
     "moss": "MOSS",
+    "novelai": "NovelAI",
+    "nai": "NovelAI",
 }
 _FAMILY = re.compile(
-    r"(?<![a-z0-9])(seedream|chatgpt|gpt|dall[\s·-]?e|gemini|nano[\s-]?banana|minimax|hailuo|moss)(?![a-z])"
+    r"(?<![a-z0-9])(seedream|chatgpt|gpt|dall[\s·-]?e|gemini|nano[\s-]?banana|minimax|hailuo|moss|novel[\s-]?ai|nai)(?![a-z])"
 )
 
 

@@ -800,6 +800,9 @@ class BatchAnalyzerWidget(QWidget):
 
     def generate_images(self, result_json, img_config, analysis_json_path=None):
         img_base_url, img_key, model_name, api_type = img_config
+        if api_type == "novelai":
+            self.log_msg("已跳过自动生图。NovelAI 请在「官方接口生图」逐张预览并提交。")
+            return
         if not img_key:
             self.log_msg("⚠️ 生图 API Key 为空，跳过图片生成")
             return

@@ -1,0 +1,12 @@
+{
+  "prompts": [
+    {
+      "prompt": "landscape, pine forest, morning mist, sunbeams, wide shot, location, very aesthetic, masterpiece, no text",
+      "negative_prompt": "watermark, logo, text, blurry, lowres"
+    },
+    {
+      "prompt": "1girl, 1other, wide shot, side view, rocky shore, lighthouse, moonlight, watercolor. A sailor on the left raises a lantern toward a white seal on the right. Warm light reflects on the wet rocks, location, very aesthetic, masterpiece, no text | girl, adult sailor, navy coat, looking right, smiling, holding lantern | other, white seal, looking up, whiskers, flippers",
+      "negative_prompt": "watermark, text, split screen, lowres | extra fingers, looking at viewer | clothes, human hands"
+    }
+  ]
+}

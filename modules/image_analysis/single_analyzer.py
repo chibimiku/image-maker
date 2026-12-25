@@ -2709,6 +2709,7 @@ class AnalysisHistoryDetailDialog(QDialog):
 # --- 单图分析核心界面 Widget ---
 class SingleAnalyzerWidget(QWidget):
     queued_log = pyqtSignal(str)
+    nai_description_requested = pyqtSignal(str)
 
     def closeEvent(self, event):
         self.dismiss_analysis_head_crops()
@@ -3209,6 +3210,10 @@ class SingleAnalyzerWidget(QWidget):
         menu = QMenu(self.preview_request)
         for key, label in (("original", "原始提示词"), ("refined", "优化提示词")):
             menu.addAction(label).triggered.connect(lambda checked=False, k=key: self._preview_request(k))
+        menu.addSeparator()
+        for key, label in (("original", "原始描述"), ("refined", "优化描述")):
+            menu.addAction(f"{label} → NAI 写词").triggered.connect(
+                lambda checked=False, k=key: self._prepare_nai_description(k))
         self.preview_request.setMenu(menu)
         gen_img_layout.addWidget(self.preview_request)
         gen_img_layout.addWidget(self.anime_convert_btn)
@@ -5833,6 +5838,13 @@ class SingleAnalyzerWidget(QWidget):
         if getattr(self, "_head_crop_dialog", None) is not None:
             self._head_crop_dialog[1].reject()
 
+    def _prepare_nai_description(self, prompt_type):
+        text = self.current_orig_desc if prompt_type == "original" else self.current_refine_desc
+        if not str(text or "").strip():
+            QMessageBox.information(self, "NAI 写词", "请先分析图片或选择有对应描述的历史记录。")
+            return
+        self.nai_description_requested.emit(text.strip())
+
     def _preview_request(self, prompt_type):
         try:
             self.trigger_image_generation(prompt_type, preview=True)
@@ -5848,6 +5860,12 @@ class SingleAnalyzerWidget(QWidget):
             if not preview:
                 self.save_img_cfg()
             _, img_key, model_name, api_type = self.get_img_config()
+            if not gpt_channel and api_type == "novelai":
+                message = "当前全局接口为 NovelAI。请从「预览请求」选择「NAI 写词」，逐张预览并提交。"
+                if preview:
+                    raise ValueError(message)
+                self.log_msg(message)
+                return False
             if gpt_channel:
                 from modules.others.api_backend import get_api_config
                 img_key = get_api_config(api_type="aigc-2d-gpt").get("api_key", "")

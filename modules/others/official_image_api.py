@@ -1,4 +1,4 @@
-"""Direct image generation on MiniMax, MOSS and Volcengine Ark."""
+"""Direct image generation on supported official APIs."""
 
 import base64
 from datetime import datetime
@@ -15,6 +15,7 @@ from uuid import uuid4
 from PIL import Image
 
 from modules.others import api_backend as api
+from modules.others import novelai_api as nai
 from utils.seedream_style import build_seedream_style_request
 from utils.style_gpt import gpt_generation_style_blocks, style_prompt_gpt
 from utils.style_reference import append_gpt_style_details
@@ -24,14 +25,17 @@ from utils.styles import compose_style_prompt, normalize_style_entry
 MINIMAX = "minimax-h3"
 MOSS = "moss-image"
 SEEDREAM = "seedream"
+NOVELAI = nai.PROVIDER
 MOSS_MODELS = ("moss-image-sft-1.0", "moss-image-base-1.0")
 ARK_MODEL = "doubao-seedream-5-5-261028"
 
-LABELS = {MINIMAX: "MiniMax H3-Image", MOSS: "MOSS-Image", SEEDREAM: "Seedream 5.5（火山方舟）"}
-KEY_NAMES = {MINIMAX: "HAILUO_API_KEY", MOSS: "MOSS_API_KEY", SEEDREAM: "ARK_API_KEY"}
-REFERENCE_LIMITS = {MINIMAX: 16, MOSS: 0, SEEDREAM: 10}
+LABELS = {MINIMAX: "MiniMax H3-Image", MOSS: "MOSS-Image", SEEDREAM: "Seedream 5.5（火山方舟）",
+          NOVELAI: "NovelAI（NAI）"}
+KEY_NAMES = {MINIMAX: "HAILUO_API_KEY", MOSS: "MOSS_API_KEY", SEEDREAM: "ARK_API_KEY", NOVELAI: "NAI_KEY"}
+REFERENCE_LIMITS = {MINIMAX: 16, MOSS: 0, SEEDREAM: 10, NOVELAI: 2}
 CONFIG_NODE = "official_image_apis"
 DEFAULTS = {
+    NOVELAI: nai.DEFAULTS,
     MINIMAX: dict(base_url="https://api.minimax.cn", env_slug="hailuo", model=api.MINIMAX_H3_MODEL,
                   timeout=600, size="auto", area="4K", aspect_ratio="auto", n=1,
                   output_format="png", response_format="url", disable_prompt_enhanced=False,
@@ -45,6 +49,7 @@ DEFAULTS = {
 }
 
 OFFICIAL_BASES = {
+    NOVELAI: (nai.BASE_URL,),
     MINIMAX: ("https://api.minimax.cn", "https://api.minimax.io"),
     MOSS: ("https://api.mosi.cn/v1",),
     SEEDREAM: ("https://ark.cn-beijing.volces.com/api/v3",),
@@ -55,6 +60,10 @@ def load_official_settings(provider, config_path, *, resolve_key=False):
     config = _read_local_config(config_path)
     if resolve_key:
         config = api.apply_env_nodes(config)
+    return official_settings_from_config(provider, config, resolve_key=resolve_key)
+
+
+def official_settings_from_config(provider, config, *, resolve_key=False):
     legacy = (config.get("apis") or {}).get(provider) or {}
     official = (config.get(CONFIG_NODE) or {}).get(provider) or {}
     node = {**legacy, **official}
@@ -76,8 +85,16 @@ def save_official_settings(provider, config_path, changes):
     config = _read_local_config(path)
     apis = config.setdefault(CONFIG_NODE, {})
     settings = apis.setdefault(provider, {})
+    if provider == NOVELAI:
+        changes = {name: value for name, value in changes.items() if name in nai.DEFAULTS}
     settings.update(changes)
     settings["env_slug"] = DEFAULTS[provider]["env_slug"]
+    write_local_config(path, config)
+
+
+def write_local_config(path, config):
+    """Atomically replace a merged local config. Never pass resolved credentials."""
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
     temporary_path = Path(temporary.name)
@@ -98,7 +115,9 @@ def prepare_official_prompt(provider, prompt, image_paths, styles, style_name, *
     images = list(image_paths or [])
     limit = REFERENCE_LIMITS[provider]
     if images and not limit:
-        raise ValueError("MOSS-Image 只接收文字。请移除素材图或切换引擎。")
+        raise ValueError(f"{LABELS[provider]} 只接收文字。请移除素材图或切换引擎。")
+    if provider == NOVELAI and style_name:
+        raise ValueError("NovelAI 请使用画风参考图或在正文中填写画风标签。")
     if style_name and provider == SEEDREAM:
         prompt, images = build_seedream_style_request(styles, style_name, prompt, images,
                                                      style_sample=style_sample, hybrid_base=hybrid_base)
@@ -268,15 +287,17 @@ def generate_official_image(provider, settings, prompt, images, *, log, moss_lay
         base = base.removesuffix("/v1/images/generations").removesuffix("/v1/images/edits").removesuffix("/v1")
     if base not in OFFICIAL_BASES[provider]:
         raise ValueError("请选择此厂商的官方接口地址。")
-    if not settings.get("api_key"):
+    if not settings.get("api_key") and provider != NOVELAI:
         raise ValueError(f"请在「设置 → 官方接口」填写 {LABELS[provider]} 的 Key，或配置 {KEY_NAMES[provider]}。")
     if not str(settings["model"]).strip():
         raise ValueError("请选择模型或填写接入点 ID。")
     limit = REFERENCE_LIMITS[provider]
     if images and not limit:
-        raise ValueError("MOSS-Image 官方接口只接收文字。")
+        raise ValueError(f"{LABELS[provider]} 官方接口只接收文字。")
     if len(images) > limit:
         raise ValueError(f"此引擎最多接收 {limit} 张参考图。")
+    if provider == NOVELAI:
+        return _save_image(provider, nai.generate(settings, prompt, log, images))
     timeout = int(settings["timeout"])
     if provider == MINIMAX:
         result = api.generate_image_minimax_h3(
@@ -326,6 +347,10 @@ def _post_official_image(provider, url, key, payload, timeout, log):
         data = api._download_image_with_referer_retry(item["url"], timeout_s=min(timeout, 120))
     else:
         raise ValueError("官方接口未返回可下载的 HTTPS 图片或 Base64 数据。")
+    return _save_image(provider, data)
+
+
+def _save_image(provider, data):
     with Image.open(io.BytesIO(data)) as image:
         image.verify()
         extension = {"PNG": ".png", "JPEG": ".jpg", "WEBP": ".webp"}.get(image.format)

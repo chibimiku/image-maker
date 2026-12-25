@@ -1,0 +1,854 @@
+{
+  "A": {
+    "file": "data/20261224/novelai/230832-0a1c3acd.png",
+    "label": "A · 战服兼画风",
+    "command": "python -X utf8 tools/novelai_gen.py --prompt-file prompts/novelai-mslavcrest12-mantis-v2.txt --image \"submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png\" --reference-mode \"character&style\" --reference-strength 0.85 --reference-fidelity 0.5 --size 1216x832 --steps 28 --scale 5 --seed 82461722 --negative-prompt-file prompts/novelai-mslavcrest12-mantis-v2-negative.txt --dry-run",
+    "preview": {
+      "action": "generate",
+      "input": "1girl, 1other, fantasy illustration, close quarters combat, three-quarter view, dutch angle, foreshortening, wind, airborne leaves, ancient mossy archway, dappled sunlight, delicate colored lineart, layered shadows, sharp focus on the eyes, cool violet rim light. A sorceress on the left catches the descending foreleg of a giant mantis on the right. One bright spark marks the contact on the upper shaft between their faces. Both faces are visible, location, very aesthetic, masterpiece, no text",
+      "model": "nai-diffusion-4-5-full",
+      "parameters": {
+        "params_version": 3,
+        "width": 1216,
+        "height": 832,
+        "n_samples": 1,
+        "steps": 28,
+        "scale": 5,
+        "sampler": "k_euler_ancestral",
+        "noise_schedule": "karras",
+        "qualityToggle": false,
+        "ucPreset": 3,
+        "seed": 82461722,
+        "negative_prompt": "lowres, bad quality, worst quality, artistic error, compression artifacts, jagged outlines, color fringing, flat lighting, muddy shadows, character sheet, multiple views, split screen, distant shot, blank background, watermark, signature, gore, nudity",
+        "v4_prompt": {
+          "caption": {
+            "base_caption": "1girl, 1other, fantasy illustration, close quarters combat, three-quarter view, dutch angle, foreshortening, wind, airborne leaves, ancient mossy archway, dappled sunlight, delicate colored lineart, layered shadows, sharp focus on the eyes, cool violet rim light. A sorceress on the left catches the descending foreleg of a giant mantis on the right. One bright spark marks the contact on the upper shaft between their faces. Both faces are visible, location, very aesthetic, masterpiece, no text",
+            "char_captions": [
+              {
+                "char_caption": "girl, adult sorceress, magical girl, silver hair, blunt bangs, low twintails, lavender bows, violet eyes, lace headband, puff sleeves, amethyst star brooch, lilac petal skirt, white lace gloves, holding staff, braced stance. Her front knee bends deeply. Both hands grip one straight silver staff diagonally across her chest. A faceted purple four-pointed star crowns the staff, a plain silver cap ends the shaft. Brows drawn down, teeth clenched, she stares up at the mantis.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "other, giant green praying mantis, triangular head, gold compound eyes, long antennae, emerald chitin, folded wings, spiny raptorial forelegs. Its head dips toward the woman. One foreleg presses down on the staff, the other is drawn back.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "use_coords": false,
+          "use_order": true
+        },
+        "v4_negative_prompt": {
+          "caption": {
+            "base_caption": "lowres, bad quality, worst quality, artistic error, compression artifacts, jagged outlines, color fringing, flat lighting, muddy shadows, character sheet, multiple views, split screen, distant shot, blank background, watermark, signature, gore, nudity",
+            "char_captions": [
+              {
+                "char_caption": "mismatched pupils, looking at viewer, standing straight, back view, extra fingers, fused hands, broken wrist, scythe, spear, axe, curved staff, duplicate weapon, insect wings",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "humanoid, human hands, clothing, holding weapon, extra heads",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "legacy_uc": false
+        },
+        "director_reference_images": [
+          "submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png"
+        ],
+        "director_reference_descriptions": [
+          {
+            "caption": {
+              "base_caption": "character&style",
+              "char_captions": []
+            },
+            "use_coords": false,
+            "use_order": false
+          }
+        ],
+        "director_reference_information_extracted": [
+          1
+        ],
+        "director_reference_strength_values": [
+          0.85
+        ],
+        "director_reference_secondary_strength_values": [
+          0.5
+        ]
+      }
+    }
+  },
+  "B": {
+    "file": "data/20261224/novelai/230911-d3688f27.png",
+    "label": "B · 只留角色",
+    "command": "python -X utf8 tools/novelai_gen.py --prompt-file prompts/novelai-mslavcrest12-mantis-v2.txt --image \"submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png\" --reference-mode \"character\" --reference-strength 0.85 --reference-fidelity 0.5 --size 1216x832 --steps 28 --scale 5 --seed 82461722 --negative-prompt-file prompts/novelai-mslavcrest12-mantis-v2-negative.txt --dry-run",
+    "preview": {
+      "action": "generate",
+      "input": "1girl, 1other, fantasy illustration, close quarters combat, three-quarter view, dutch angle, foreshortening, wind, airborne leaves, ancient mossy archway, dappled sunlight, delicate colored lineart, layered shadows, sharp focus on the eyes, cool violet rim light. A sorceress on the left catches the descending foreleg of a giant mantis on the right. One bright spark marks the contact on the upper shaft between their faces. Both faces are visible, location, very aesthetic, masterpiece, no text",
+      "model": "nai-diffusion-4-5-full",
+      "parameters": {
+        "params_version": 3,
+        "width": 1216,
+        "height": 832,
+        "n_samples": 1,
+        "steps": 28,
+        "scale": 5,
+        "sampler": "k_euler_ancestral",
+        "noise_schedule": "karras",
+        "qualityToggle": false,
+        "ucPreset": 3,
+        "seed": 82461722,
+        "negative_prompt": "lowres, bad quality, worst quality, artistic error, compression artifacts, jagged outlines, color fringing, flat lighting, muddy shadows, character sheet, multiple views, split screen, distant shot, blank background, watermark, signature, gore, nudity",
+        "v4_prompt": {
+          "caption": {
+            "base_caption": "1girl, 1other, fantasy illustration, close quarters combat, three-quarter view, dutch angle, foreshortening, wind, airborne leaves, ancient mossy archway, dappled sunlight, delicate colored lineart, layered shadows, sharp focus on the eyes, cool violet rim light. A sorceress on the left catches the descending foreleg of a giant mantis on the right. One bright spark marks the contact on the upper shaft between their faces. Both faces are visible, location, very aesthetic, masterpiece, no text",
+            "char_captions": [
+              {
+                "char_caption": "girl, adult sorceress, magical girl, silver hair, blunt bangs, low twintails, lavender bows, violet eyes, lace headband, puff sleeves, amethyst star brooch, lilac petal skirt, white lace gloves, holding staff, braced stance. Her front knee bends deeply. Both hands grip one straight silver staff diagonally across her chest. A faceted purple four-pointed star crowns the staff, a plain silver cap ends the shaft. Brows drawn down, teeth clenched, she stares up at the mantis.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "other, giant green praying mantis, triangular head, gold compound eyes, long antennae, emerald chitin, folded wings, spiny raptorial forelegs. Its head dips toward the woman. One foreleg presses down on the staff, the other is drawn back.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "use_coords": false,
+          "use_order": true
+        },
+        "v4_negative_prompt": {
+          "caption": {
+            "base_caption": "lowres, bad quality, worst quality, artistic error, compression artifacts, jagged outlines, color fringing, flat lighting, muddy shadows, character sheet, multiple views, split screen, distant shot, blank background, watermark, signature, gore, nudity",
+            "char_captions": [
+              {
+                "char_caption": "mismatched pupils, looking at viewer, standing straight, back view, extra fingers, fused hands, broken wrist, scythe, spear, axe, curved staff, duplicate weapon, insect wings",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "humanoid, human hands, clothing, holding weapon, extra heads",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "legacy_uc": false
+        },
+        "director_reference_images": [
+          "submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png"
+        ],
+        "director_reference_descriptions": [
+          {
+            "caption": {
+              "base_caption": "character",
+              "char_captions": []
+            },
+            "use_coords": false,
+            "use_order": false
+          }
+        ],
+        "director_reference_information_extracted": [
+          1
+        ],
+        "director_reference_strength_values": [
+          0.85
+        ],
+        "director_reference_secondary_strength_values": [
+          0.5
+        ]
+      }
+    }
+  },
+  "C": {
+    "file": "data/20261224/novelai/231012-c349b63e.png",
+    "label": "C · 加入 Puracotte",
+    "command": "python -X utf8 tools/novelai_gen.py --prompt-file prompts/novelai-mslavcrest12-mantis-v2.txt --image \"submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png\" --reference-mode \"character\" --reference-strength 0.85 --reference-fidelity 0.5 --size 1216x832 --steps 28 --scale 5 --seed 82461722 --negative-prompt-file prompts/novelai-mslavcrest12-mantis-v2-negative.txt --style puracotte-style-v2 --style-strength 0.7 --style-fidelity 0.5 --dry-run",
+    "preview": {
+      "action": "generate",
+      "input": "1girl, 1other, fantasy illustration, close quarters combat, three-quarter view, dutch angle, foreshortening, wind, airborne leaves, ancient mossy archway, dappled sunlight, delicate colored lineart, layered shadows, sharp focus on the eyes, cool violet rim light. A sorceress on the left catches the descending foreleg of a giant mantis on the right. One bright spark marks the contact on the upper shaft between their faces. Both faces are visible, location, very aesthetic, masterpiece, no text",
+      "model": "nai-diffusion-4-5-full",
+      "parameters": {
+        "params_version": 3,
+        "width": 1216,
+        "height": 832,
+        "n_samples": 1,
+        "steps": 28,
+        "scale": 5,
+        "sampler": "k_euler_ancestral",
+        "noise_schedule": "karras",
+        "qualityToggle": false,
+        "ucPreset": 3,
+        "seed": 82461722,
+        "negative_prompt": "lowres, bad quality, worst quality, artistic error, compression artifacts, jagged outlines, color fringing, flat lighting, muddy shadows, character sheet, multiple views, split screen, distant shot, blank background, watermark, signature, gore, nudity",
+        "v4_prompt": {
+          "caption": {
+            "base_caption": "1girl, 1other, fantasy illustration, close quarters combat, three-quarter view, dutch angle, foreshortening, wind, airborne leaves, ancient mossy archway, dappled sunlight, delicate colored lineart, layered shadows, sharp focus on the eyes, cool violet rim light. A sorceress on the left catches the descending foreleg of a giant mantis on the right. One bright spark marks the contact on the upper shaft between their faces. Both faces are visible, location, very aesthetic, masterpiece, no text",
+            "char_captions": [
+              {
+                "char_caption": "girl, adult sorceress, magical girl, silver hair, blunt bangs, low twintails, lavender bows, violet eyes, lace headband, puff sleeves, amethyst star brooch, lilac petal skirt, white lace gloves, holding staff, braced stance. Her front knee bends deeply. Both hands grip one straight silver staff diagonally across her chest. A faceted purple four-pointed star crowns the staff, a plain silver cap ends the shaft. Brows drawn down, teeth clenched, she stares up at the mantis.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "other, giant green praying mantis, triangular head, gold compound eyes, long antennae, emerald chitin, folded wings, spiny raptorial forelegs. Its head dips toward the woman. One foreleg presses down on the staff, the other is drawn back.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "use_coords": false,
+          "use_order": true
+        },
+        "v4_negative_prompt": {
+          "caption": {
+            "base_caption": "lowres, bad quality, worst quality, artistic error, compression artifacts, jagged outlines, color fringing, flat lighting, muddy shadows, character sheet, multiple views, split screen, distant shot, blank background, watermark, signature, gore, nudity",
+            "char_captions": [
+              {
+                "char_caption": "mismatched pupils, looking at viewer, standing straight, back view, extra fingers, fused hands, broken wrist, scythe, spear, axe, curved staff, duplicate weapon, insect wings",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "humanoid, human hands, clothing, holding weapon, extra heads",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "legacy_uc": false
+        },
+        "director_reference_images": [
+          "submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png",
+          "data/style-ref/puracotte-single-146924823-p0.jpg"
+        ],
+        "director_reference_descriptions": [
+          {
+            "caption": {
+              "base_caption": "character",
+              "char_captions": []
+            },
+            "use_coords": false,
+            "use_order": false
+          },
+          {
+            "caption": {
+              "base_caption": "style",
+              "char_captions": []
+            },
+            "use_coords": false,
+            "use_order": false
+          }
+        ],
+        "director_reference_information_extracted": [
+          1,
+          1
+        ],
+        "director_reference_strength_values": [
+          0.85,
+          0.7
+        ],
+        "director_reference_secondary_strength_values": [
+          0.5,
+          0.5
+        ]
+      }
+    }
+  },
+  "D": {
+    "file": "data/20261224/novelai/231140-2160d273.png",
+    "label": "D · 重写格挡动作",
+    "command": "python -X utf8 tools/novelai_gen.py --prompt-file prompts/novelai-mslavcrest12-mantis-v3.txt --image \"submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png\" --reference-mode \"character\" --reference-strength 0.85 --reference-fidelity 0.5 --size 1216x832 --steps 28 --scale 5 --seed 82461722 --negative-prompt-file prompts/novelai-mslavcrest12-mantis-v2-negative.txt --style puracotte-style-v2 --style-strength 0.7 --style-fidelity 0.5 --dry-run",
+    "preview": {
+      "action": "generate",
+      "input": "1girl, 1other, 1.4::fighting, parrying, weapon clash, impact sparks::, dynamic angle, side view, medium shot, fantasy anime illustration, forest, crumbling stone arches, wind, flying leaves. A giant praying mantis attacks a magical girl. Her raised staff and its hooked foreleg cross in an X at the center of the picture. A tight burst of violet sparks sprays from the crossing. Pearly daylight, delicate lavender outlines, soft cel shading, vibrant reflected light, floating dust, luminous pastel colors, location, very aesthetic, masterpiece, no text",
+      "model": "nai-diffusion-4-5-full",
+      "parameters": {
+        "params_version": 3,
+        "width": 1216,
+        "height": 832,
+        "n_samples": 1,
+        "steps": 28,
+        "scale": 5,
+        "sampler": "k_euler_ancestral",
+        "noise_schedule": "karras",
+        "qualityToggle": false,
+        "ucPreset": 3,
+        "seed": 82461722,
+        "negative_prompt": "lowres, bad quality, worst quality, artistic error, compression artifacts, jagged outlines, color fringing, flat lighting, muddy shadows, character sheet, multiple views, split screen, distant shot, blank background, watermark, signature, gore, nudity",
+        "v4_prompt": {
+          "caption": {
+            "base_caption": "1girl, 1other, 1.4::fighting, parrying, weapon clash, impact sparks::, dynamic angle, side view, medium shot, fantasy anime illustration, forest, crumbling stone arches, wind, flying leaves. A giant praying mantis attacks a magical girl. Her raised staff and its hooked foreleg cross in an X at the center of the picture. A tight burst of violet sparks sprays from the crossing. Pearly daylight, delicate lavender outlines, soft cel shading, vibrant reflected light, floating dust, luminous pastel colors, location, very aesthetic, masterpiece, no text",
+            "char_captions": [
+              {
+                "char_caption": "girl, adult magical girl, left side, facing right, 1.3::holding staff, blocking, arms extended::, leaning forward, determined, furrowed brows, open mouth, large sparkling purple eyes, silver hair, blunt bangs, low twintails, hair blowing, lavender hair bows, frilled headband, lilac puff sleeves, bow with amethyst brooch, petal skirt, white gloves. She pushes her silver staff up to the right with both hands. Its purple star tip glows beside the mantis's head.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "other, giant praying mantis, right side, facing left, lunging, huge emerald insect, triangular head, golden compound eyes, antennae, folded wings, segmented thorax. Its long serrated foreleg slashes down from the upper right and hits the silver staff.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "use_coords": false,
+          "use_order": true
+        },
+        "v4_negative_prompt": {
+          "caption": {
+            "base_caption": "lowres, bad quality, worst quality, artistic error, compression artifacts, jagged outlines, color fringing, flat lighting, muddy shadows, character sheet, multiple views, split screen, distant shot, blank background, watermark, signature, gore, nudity",
+            "char_captions": [
+              {
+                "char_caption": "mismatched pupils, looking at viewer, standing straight, back view, extra fingers, fused hands, broken wrist, scythe, spear, axe, curved staff, duplicate weapon, insect wings",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "humanoid, human hands, clothing, holding weapon, extra heads",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "legacy_uc": false
+        },
+        "director_reference_images": [
+          "submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png",
+          "data/style-ref/puracotte-single-146924823-p0.jpg"
+        ],
+        "director_reference_descriptions": [
+          {
+            "caption": {
+              "base_caption": "character",
+              "char_captions": []
+            },
+            "use_coords": false,
+            "use_order": false
+          },
+          {
+            "caption": {
+              "base_caption": "style",
+              "char_captions": []
+            },
+            "use_coords": false,
+            "use_order": false
+          }
+        ],
+        "director_reference_information_extracted": [
+          1,
+          1
+        ],
+        "director_reference_strength_values": [
+          0.85,
+          0.7
+        ],
+        "director_reference_secondary_strength_values": [
+          0.5,
+          0.5
+        ]
+      }
+    }
+  },
+  "E": {
+    "file": "data/20261224/novelai/231436-76a302fc.png",
+    "label": "E · 加强 Puracotte",
+    "command": "python -X utf8 tools/novelai_gen.py --prompt-file prompts/novelai-mslavcrest12-mantis-v3.txt --image \"submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png\" --reference-mode \"character\" --reference-strength 0.85 --reference-fidelity 0.5 --size 1216x832 --steps 28 --scale 5 --seed 82461722 --negative-prompt-file prompts/novelai-mslavcrest12-mantis-v2-negative.txt --style puracotte-style-v2 --style-strength 1 --style-fidelity 0.85 --dry-run",
+    "preview": {
+      "action": "generate",
+      "input": "1girl, 1other, 1.4::fighting, parrying, weapon clash, impact sparks::, dynamic angle, side view, medium shot, fantasy anime illustration, forest, crumbling stone arches, wind, flying leaves. A giant praying mantis attacks a magical girl. Her raised staff and its hooked foreleg cross in an X at the center of the picture. A tight burst of violet sparks sprays from the crossing. Pearly daylight, delicate lavender outlines, soft cel shading, vibrant reflected light, floating dust, luminous pastel colors, location, very aesthetic, masterpiece, no text",
+      "model": "nai-diffusion-4-5-full",
+      "parameters": {
+        "params_version": 3,
+        "width": 1216,
+        "height": 832,
+        "n_samples": 1,
+        "steps": 28,
+        "scale": 5,
+        "sampler": "k_euler_ancestral",
+        "noise_schedule": "karras",
+        "qualityToggle": false,
+        "ucPreset": 3,
+        "seed": 82461722,
+        "negative_prompt": "lowres, bad quality, worst quality, artistic error, compression artifacts, jagged outlines, color fringing, flat lighting, muddy shadows, character sheet, multiple views, split screen, distant shot, blank background, watermark, signature, gore, nudity",
+        "v4_prompt": {
+          "caption": {
+            "base_caption": "1girl, 1other, 1.4::fighting, parrying, weapon clash, impact sparks::, dynamic angle, side view, medium shot, fantasy anime illustration, forest, crumbling stone arches, wind, flying leaves. A giant praying mantis attacks a magical girl. Her raised staff and its hooked foreleg cross in an X at the center of the picture. A tight burst of violet sparks sprays from the crossing. Pearly daylight, delicate lavender outlines, soft cel shading, vibrant reflected light, floating dust, luminous pastel colors, location, very aesthetic, masterpiece, no text",
+            "char_captions": [
+              {
+                "char_caption": "girl, adult magical girl, left side, facing right, 1.3::holding staff, blocking, arms extended::, leaning forward, determined, furrowed brows, open mouth, large sparkling purple eyes, silver hair, blunt bangs, low twintails, hair blowing, lavender hair bows, frilled headband, lilac puff sleeves, bow with amethyst brooch, petal skirt, white gloves. She pushes her silver staff up to the right with both hands. Its purple star tip glows beside the mantis's head.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "other, giant praying mantis, right side, facing left, lunging, huge emerald insect, triangular head, golden compound eyes, antennae, folded wings, segmented thorax. Its long serrated foreleg slashes down from the upper right and hits the silver staff.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "use_coords": false,
+          "use_order": true
+        },
+        "v4_negative_prompt": {
+          "caption": {
+            "base_caption": "lowres, bad quality, worst quality, artistic error, compression artifacts, jagged outlines, color fringing, flat lighting, muddy shadows, character sheet, multiple views, split screen, distant shot, blank background, watermark, signature, gore, nudity",
+            "char_captions": [
+              {
+                "char_caption": "mismatched pupils, looking at viewer, standing straight, back view, extra fingers, fused hands, broken wrist, scythe, spear, axe, curved staff, duplicate weapon, insect wings",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "humanoid, human hands, clothing, holding weapon, extra heads",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "legacy_uc": false
+        },
+        "director_reference_images": [
+          "submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png",
+          "data/style-ref/puracotte-single-146924823-p0.jpg"
+        ],
+        "director_reference_descriptions": [
+          {
+            "caption": {
+              "base_caption": "character",
+              "char_captions": []
+            },
+            "use_coords": false,
+            "use_order": false
+          },
+          {
+            "caption": {
+              "base_caption": "style",
+              "char_captions": []
+            },
+            "use_coords": false,
+            "use_order": false
+          }
+        ],
+        "director_reference_information_extracted": [
+          1,
+          1
+        ],
+        "director_reference_strength_values": [
+          0.85,
+          1
+        ],
+        "director_reference_secondary_strength_values": [
+          0.5,
+          0.15
+        ]
+      }
+    }
+  },
+  "F": {
+    "file": "data/20261224/novelai/231526-058d7ed9.png",
+    "label": "F · 魔法束交战",
+    "command": "python -X utf8 tools/novelai_gen.py --prompt-file prompts/novelai-mslavcrest12-mantis-v4.txt --image \"submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png\" --reference-mode \"character\" --reference-strength 0.85 --reference-fidelity 0.5 --size 1216x832 --steps 28 --scale 5 --seed 82461722 --negative-prompt-file prompts/novelai-mslavcrest12-mantis-v2-negative.txt --style puracotte-style-v2 --style-strength 1 --style-fidelity 0.85 --dry-run",
+    "preview": {
+      "action": "generate",
+      "input": "1girl, 1other, 1.45::fighting, casting spell, magic beam, impact::, intense close combat, dynamic angle, foreshortening, cinematic medium shot. On the left a mage fires a continuous violet beam from the tip of her staff into the enormous praying mantis on the right. The beam strikes its armored foreleg in a shower of bright sparks. Hair and leaves whip sideways. Sunlit woodland ruins, luminous pastel anime illustration, fine tinted outlines, translucent lavender shadows, pearl white glints, dappled light, bokeh, location, very aesthetic, masterpiece, no text",
+      "model": "nai-diffusion-4-5-full",
+      "parameters": {
+        "params_version": 3,
+        "width": 1216,
+        "height": 832,
+        "n_samples": 1,
+        "steps": 28,
+        "scale": 5,
+        "sampler": "k_euler_ancestral",
+        "noise_schedule": "karras",
+        "qualityToggle": false,
+        "ucPreset": 3,
+        "seed": 82461722,
+        "negative_prompt": "lowres, bad quality, worst quality, artistic error, compression artifacts, jagged outlines, color fringing, flat lighting, muddy shadows, character sheet, multiple views, split screen, distant shot, blank background, watermark, signature, gore, nudity",
+        "v4_prompt": {
+          "caption": {
+            "base_caption": "1girl, 1other, 1.45::fighting, casting spell, magic beam, impact::, intense close combat, dynamic angle, foreshortening, cinematic medium shot. On the left a mage fires a continuous violet beam from the tip of her staff into the enormous praying mantis on the right. The beam strikes its armored foreleg in a shower of bright sparks. Hair and leaves whip sideways. Sunlit woodland ruins, luminous pastel anime illustration, fine tinted outlines, translucent lavender shadows, pearl white glints, dappled light, bokeh, location, very aesthetic, masterpiece, no text",
+            "char_captions": [
+              {
+                "char_caption": "girl, adult magical girl, facing right, silver hair, blunt bangs, flowing low twintails tied with lavender ribbons, white lace headband, amethyst star tiara, large sparkling purple eyes, determined glare, furrowed brows, shouting, lilac puff sleeves, chest bow with purple gem, white gloves, petal skirt, 1.3::holding staff, aiming, outstretched arms::. She braces a straight silver staff with both hands and points its amethyst star directly at the insect. Pink light reflects in her eyes and along the edges of her gloves.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "other, 1.35::gigantic green praying mantis, lunging, raised forelegs::, close to viewer, triangular head, two long antennae, huge golden compound eyes, polished emerald shell. Its spined front leg intercepts the blast just before it reaches the insect's face.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "use_coords": false,
+          "use_order": true
+        },
+        "v4_negative_prompt": {
+          "caption": {
+            "base_caption": "lowres, bad quality, worst quality, artistic error, compression artifacts, jagged outlines, color fringing, flat lighting, muddy shadows, character sheet, multiple views, split screen, distant shot, blank background, watermark, signature, gore, nudity",
+            "char_captions": [
+              {
+                "char_caption": "mismatched pupils, looking at viewer, standing straight, back view, extra fingers, fused hands, broken wrist, scythe, spear, axe, curved staff, duplicate weapon, insect wings",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "humanoid, human hands, clothing, holding weapon, extra heads",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "legacy_uc": false
+        },
+        "director_reference_images": [
+          "submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png",
+          "data/style-ref/puracotte-single-146924823-p0.jpg"
+        ],
+        "director_reference_descriptions": [
+          {
+            "caption": {
+              "base_caption": "character",
+              "char_captions": []
+            },
+            "use_coords": false,
+            "use_order": false
+          },
+          {
+            "caption": {
+              "base_caption": "style",
+              "char_captions": []
+            },
+            "use_coords": false,
+            "use_order": false
+          }
+        ],
+        "director_reference_information_extracted": [
+          1,
+          1
+        ],
+        "director_reference_strength_values": [
+          0.85,
+          1
+        ],
+        "director_reference_secondary_strength_values": [
+          0.5,
+          0.15
+        ]
+      }
+    }
+  },
+  "G": {
+    "file": "data/20261225/novelai/013243-02b8029c.png",
+    "label": "G · 第五版仅角色",
+    "command": "python -X utf8 tools/novelai_gen.py --prompt-file prompts/novelai-mslavcrest12-mantis-v5.txt --image \"submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png\" --reference-mode \"character\" --reference-strength 0.85 --reference-fidelity 0.5 --size 1216x832 --steps 28 --scale 5 --seed 82461722 --negative-prompt-file prompts/novelai-mslavcrest12-mantis-v5-negative.txt --dry-run",
+    "preview": {
+      "action": "generate",
+      "input": "1girl, 1other, fantasy battle, side view, dynamic angle, cowboy shot, 1.35::weapon clash, blocking, sparks::, sharp focus. A huge green praying mantis strikes from the right. A mage on the left thrusts her staff diagonally upward to meet it. The purple crystal at the head of the staff touches the hooked green claw at the center of the frame. Tiny gold sparks fly from that point. Windblown leaves, sunlit forest ruins, fine colored lineart, pearlescent hair, soft rose and lavender bounce light, deep cool shadows, location, very aesthetic, masterpiece, no text",
+      "model": "nai-diffusion-4-5-full",
+      "parameters": {
+        "params_version": 3,
+        "width": 1216,
+        "height": 832,
+        "n_samples": 1,
+        "steps": 28,
+        "scale": 5,
+        "sampler": "k_euler_ancestral",
+        "noise_schedule": "karras",
+        "qualityToggle": false,
+        "ucPreset": 3,
+        "seed": 82461722,
+        "negative_prompt": "lowres, worst quality, bad quality, artistic error, jpeg artifacts, washed out, film grain, color banding, multiple views, blank page, watermark, logo, lettering, reference sheet, motion blur, distant shot, excessive bloom, laser beam, light saber, gore, nudity",
+        "v4_prompt": {
+          "caption": {
+            "base_caption": "1girl, 1other, fantasy battle, side view, dynamic angle, cowboy shot, 1.35::weapon clash, blocking, sparks::, sharp focus. A huge green praying mantis strikes from the right. A mage on the left thrusts her staff diagonally upward to meet it. The purple crystal at the head of the staff touches the hooked green claw at the center of the frame. Tiny gold sparks fly from that point. Windblown leaves, sunlit forest ruins, fine colored lineart, pearlescent hair, soft rose and lavender bounce light, deep cool shadows, location, very aesthetic, masterpiece, no text",
+            "char_captions": [
+              {
+                "char_caption": "girl, adult magical girl, looking right at enemy, angry, gritted teeth, large sparkling amethyst eyes, long silver hair, blunt bangs, ribboned low twintails, lace headband, lilac puff sleeves, purple chest bow with star brooch, petal skirt, lace gloves, 1.35::holding magic staff with both hands::. Her hands are far apart on a long silver shaft. A gold ring surrounds the four-pointed violet crystal at its tip. She drives it forward, leaning into the impact.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "other, giant praying mantis, lunging left, looming over opponent, angular head, golden compound eyes, two antennae, segmented emerald armor, outstretched serrated foreleg. Its hooked claw catches the jeweled staff head.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "use_coords": false,
+          "use_order": true
+        },
+        "v4_negative_prompt": {
+          "caption": {
+            "base_caption": "lowres, worst quality, bad quality, artistic error, jpeg artifacts, washed out, film grain, color banding, multiple views, blank page, watermark, logo, lettering, reference sheet, motion blur, distant shot, excessive bloom, laser beam, light saber, gore, nudity",
+            "char_captions": [
+              {
+                "char_caption": "looking at viewer, back view, extra fingers, fused hands, malformed hands, overlapping hands, disconnected arms, cropped weapon, scythe, gun, sword, umbrella, insect wings",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "human face, humanoid, clothing, holding weapon, extra heads, tiny insect",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "legacy_uc": false
+        },
+        "director_reference_images": [
+          "submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png"
+        ],
+        "director_reference_descriptions": [
+          {
+            "caption": {
+              "base_caption": "character",
+              "char_captions": []
+            },
+            "use_coords": false,
+            "use_order": false
+          }
+        ],
+        "director_reference_information_extracted": [
+          1
+        ],
+        "director_reference_strength_values": [
+          0.85
+        ],
+        "director_reference_secondary_strength_values": [
+          0.5
+        ]
+      }
+    }
+  },
+  "H": {
+    "file": "data/20261225/novelai/013310-5b404dd5.png",
+    "label": "H · 第五版双参考",
+    "command": "python -X utf8 tools/novelai_gen.py --prompt-file prompts/novelai-mslavcrest12-mantis-v5.txt --image \"submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png\" --reference-mode \"character\" --reference-strength 0.85 --reference-fidelity 0.5 --size 1216x832 --steps 28 --scale 5 --seed 82461722 --negative-prompt-file prompts/novelai-mslavcrest12-mantis-v5-negative.txt --style puracotte-style-v2 --style-strength 1 --style-fidelity 0.85 --dry-run",
+    "preview": {
+      "action": "generate",
+      "input": "1girl, 1other, fantasy battle, side view, dynamic angle, cowboy shot, 1.35::weapon clash, blocking, sparks::, sharp focus. A huge green praying mantis strikes from the right. A mage on the left thrusts her staff diagonally upward to meet it. The purple crystal at the head of the staff touches the hooked green claw at the center of the frame. Tiny gold sparks fly from that point. Windblown leaves, sunlit forest ruins, fine colored lineart, pearlescent hair, soft rose and lavender bounce light, deep cool shadows, location, very aesthetic, masterpiece, no text",
+      "model": "nai-diffusion-4-5-full",
+      "parameters": {
+        "params_version": 3,
+        "width": 1216,
+        "height": 832,
+        "n_samples": 1,
+        "steps": 28,
+        "scale": 5,
+        "sampler": "k_euler_ancestral",
+        "noise_schedule": "karras",
+        "qualityToggle": false,
+        "ucPreset": 3,
+        "seed": 82461722,
+        "negative_prompt": "lowres, worst quality, bad quality, artistic error, jpeg artifacts, washed out, film grain, color banding, multiple views, blank page, watermark, logo, lettering, reference sheet, motion blur, distant shot, excessive bloom, laser beam, light saber, gore, nudity",
+        "v4_prompt": {
+          "caption": {
+            "base_caption": "1girl, 1other, fantasy battle, side view, dynamic angle, cowboy shot, 1.35::weapon clash, blocking, sparks::, sharp focus. A huge green praying mantis strikes from the right. A mage on the left thrusts her staff diagonally upward to meet it. The purple crystal at the head of the staff touches the hooked green claw at the center of the frame. Tiny gold sparks fly from that point. Windblown leaves, sunlit forest ruins, fine colored lineart, pearlescent hair, soft rose and lavender bounce light, deep cool shadows, location, very aesthetic, masterpiece, no text",
+            "char_captions": [
+              {
+                "char_caption": "girl, adult magical girl, looking right at enemy, angry, gritted teeth, large sparkling amethyst eyes, long silver hair, blunt bangs, ribboned low twintails, lace headband, lilac puff sleeves, purple chest bow with star brooch, petal skirt, lace gloves, 1.35::holding magic staff with both hands::. Her hands are far apart on a long silver shaft. A gold ring surrounds the four-pointed violet crystal at its tip. She drives it forward, leaning into the impact.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "other, giant praying mantis, lunging left, looming over opponent, angular head, golden compound eyes, two antennae, segmented emerald armor, outstretched serrated foreleg. Its hooked claw catches the jeweled staff head.",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "use_coords": false,
+          "use_order": true
+        },
+        "v4_negative_prompt": {
+          "caption": {
+            "base_caption": "lowres, worst quality, bad quality, artistic error, jpeg artifacts, washed out, film grain, color banding, multiple views, blank page, watermark, logo, lettering, reference sheet, motion blur, distant shot, excessive bloom, laser beam, light saber, gore, nudity",
+            "char_captions": [
+              {
+                "char_caption": "looking at viewer, back view, extra fingers, fused hands, malformed hands, overlapping hands, disconnected arms, cropped weapon, scythe, gun, sword, umbrella, insect wings",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              },
+              {
+                "char_caption": "human face, humanoid, clothing, holding weapon, extra heads, tiny insect",
+                "centers": [
+                  {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                ]
+              }
+            ]
+          },
+          "legacy_uc": false
+        },
+        "director_reference_images": [
+          "submodules/image-maker-characters/girls-guro/mslavcrest12/anchors/battle-turnaround-v1.png",
+          "data/style-ref/puracotte-single-146924823-p0.jpg"
+        ],
+        "director_reference_descriptions": [
+          {
+            "caption": {
+              "base_caption": "character",
+              "char_captions": []
+            },
+            "use_coords": false,
+            "use_order": false
+          },
+          {
+            "caption": {
+              "base_caption": "style",
+              "char_captions": []
+            },
+            "use_coords": false,
+            "use_order": false
+          }
+        ],
+        "director_reference_information_extracted": [
+          1,
+          1
+        ],
+        "director_reference_strength_values": [
+          0.85,
+          1
+        ],
+        "director_reference_secondary_strength_values": [
+          0.5,
+          0.15
+        ]
+      }
+    }
+  }
+}

@@ -65,6 +65,7 @@ from modules.video_generation.video_gen_tab import VideoGenWidget
 # 【新增】gpt-image-2 专用生图/编辑 Tab（同界面切换 new.aigc2d / autodl）
 from modules.image_generation.gpt_image2_tab import GptImage2Widget
 from modules.image_generation.official_image_tab import OfficialImageSettings, OfficialImageWidget
+from modules.others import official_image_api as official
 from modules.video_generation.video_gen_tab import VideoGenWidget
 # 【新增】资料大 Tab: tag 速查（本地固化 booru 标签数据）
 from modules.reference.tag_quick_ref_tab import TagQuickRefWidget
@@ -281,7 +282,9 @@ class AppWindow(QWidget):
         self._model_fetch_threads = {}
 
         self.initUI()
+        self._loading_image_config = True
         self.load_config()
+        self._loading_image_config = False
         _boot_stage("读取画风预设", 0.97)
         self.load_styles_config()
         self._style_sync_enabled = True
@@ -345,7 +348,8 @@ class AppWindow(QWidget):
             save_img_cfg_callback=lambda: self.save_image_config(silent=True),
             ar_policy_getter_func=self.get_ar_policy_config,   # 新增
             upscale_options_getter_func=self.get_upscale_options,
-            upscale_options_changed_callback=self.update_upscale_options
+            upscale_options_changed_callback=self.update_upscale_options,
+            nai_model_getter=lambda: official.load_official_settings(official.NOVELAI, CONFIG_IMAGE_FILE)["model"],
         )
 
         self.prompt_generator_tab.main_style_combo.currentTextChanged.connect(self.sync_selected_style)
@@ -447,6 +451,9 @@ class AppWindow(QWidget):
         self.gpt_image2_tab = GptImage2Widget()
         self.official_image_tab = OfficialImageWidget(CONFIG_IMAGE_FILE, lambda: self.styles_data)
         self.official_image_tab.settings_requested.connect(self._open_official_image_settings)
+        self.prompt_generator_tab.nai_requested.connect(self._open_nai_prompt)
+        self.single_analyzer_tab.nai_description_requested.connect(self._prepare_nai_tags)
+        self.single_gen_debug_tab.nai_requested.connect(lambda prompt, images: self._open_nai_prompt(prompt, images=images))
         self.video_gen_tab = VideoGenWidget()
         self.booru_tag_generator_tab = BooruTagGeneratorWidget()
         self.fashion_collector_tab = FashionCollectorWidget(project_root=BASE_DIR)
@@ -693,11 +700,15 @@ class AppWindow(QWidget):
         
         # API类型选择
         self.api_type_combo = QComboBox()
-        self.api_type_combo.addItems(["whatup", "aigc2d", "openai-image", "openrouter-image", "aigc-2d-gpt", "autodl"])
+        self.api_type_combo.addItems(["whatup", "aigc2d", "openai-image", "openrouter-image", "aigc-2d-gpt", "autodl", official.NOVELAI])
+        self.api_type_combo.setToolTip("选择 novelai 使用 NovelAI（NAI）官方单图接口。")
         # 【优化】动态获取当前下拉框的默认选中值，无论列表怎么变都能保持同步
         self._current_api_type = self.api_type_combo.currentText()
         self.api_type_combo.currentTextChanged.connect(self.on_api_type_changed)
-        image_layout.addRow("API类型:", self.api_type_combo)
+        image_page = QVBoxLayout(tab_image)
+        selector = QFormLayout()
+        selector.addRow("API类型:", self.api_type_combo)
+        image_page.addLayout(selector)
         
         self.img_url_input = QLineEdit()
         image_layout.addRow("Base URL:", self.img_url_input)
@@ -773,7 +784,28 @@ class AppWindow(QWidget):
         self.save_img_cfg_btn = QPushButton("保存生图配置")
         self.save_img_cfg_btn.clicked.connect(lambda: self.save_image_config(silent=False))
         image_layout.addRow("", self.save_img_cfg_btn)
-        tab_image.setLayout(image_layout)
+        self.generic_image_panel = QWidget()
+        self.generic_image_panel.setLayout(image_layout)
+        image_page.addWidget(self.generic_image_panel)
+        self.nai_panel = QWidget()
+        nai_layout = QVBoxLayout(self.nai_panel)
+        self.nai_summary = QLabel()
+        self.nai_summary.setWordWrap(True)
+        nai_layout.addWidget(self.nai_summary)
+        nai_buttons = QHBoxLayout()
+        self.nai_settings_btn = QPushButton("配置 NovelAI（NAI）")
+        self.nai_settings_btn.clicked.connect(lambda: self._open_official_image_settings(official.NOVELAI))
+        self.nai_generate_btn = QPushButton("打开 NAI 生图")
+        self.nai_generate_btn.clicked.connect(lambda: self._open_nai_prompt(""))
+        self.nai_quota_btn = QPushButton("查询 Anlas 额度")
+        self.nai_quota_btn.clicked.connect(lambda: self._open_nai_prompt("", quota=True))
+        for button in (self.nai_settings_btn, self.nai_generate_btn, self.nai_quota_btn):
+            nai_buttons.addWidget(button)
+        nai_buttons.addStretch()
+        nai_layout.addLayout(nai_buttons)
+        image_page.addWidget(self.nai_panel)
+        self.nai_panel.hide()
+        image_page.addStretch()
 
         # 3.3 画风预设管理
         tab_style = QWidget()
@@ -864,6 +896,7 @@ class AppWindow(QWidget):
         self.config_tabs.addTab(tab_text_nsfw, "文本分析（NSFW）")
         self.config_tabs.addTab(tab_image, "图片生成 API")
         self.official_image_settings = OfficialImageSettings(CONFIG_IMAGE_FILE)
+        self.official_image_settings.saved.connect(self._refresh_nai_summary)
         self.config_tabs.addTab(self.official_image_settings, "官方接口")
         from utils.gpt_workflow_widget import GptWorkflowControls
         tab_gpt = QWidget()
@@ -924,6 +957,62 @@ class AppWindow(QWidget):
             except Exception:  # noqa: BLE001
                 pass
 
+    def _prepare_nai_tags(self, description):
+        page = self.prompt_generator_tab
+        current = page.keyword_input.text().strip()
+        if current and current != description and QMessageBox.question(
+                self, "NAI 写词", "用分析描述替换当前关键词要求？") != QMessageBox.StandardButton.Yes:
+            return
+        page.keyword_input.setText(description)
+        page.nai_tags.setChecked(True)
+        self.main_tabs.setCurrentWidget(self.generation_root_tab)
+        self.generation_tabs.setCurrentWidget(page)
+
+    def _refresh_nai_summary(self, provider):
+        if provider != official.NOVELAI:
+            return
+        try:
+            cfg = official.load_official_settings(provider, CONFIG_IMAGE_FILE, resolve_key=True)
+            source = official.api.api_key_source(provider, cfg)
+            key_status = "未配置，请在 .env 设置 NAI_KEY" if source == "none" else f"已配置（{source}）"
+            self.nai_summary.setText(
+                f"NovelAI（NAI） · {cfg['model']} · {cfg['size']} · {cfg['steps']} 步 · 引导 {cfg['scale']}\n"
+                f"凭据{key_status}\n"
+                "提示词卡片和单图调试可转到官方接口逐张预览。角色、画风和负向词在 NAI 编辑页设置。")
+        except (ValueError, OSError) as exc:
+            self.nai_summary.setText(f"读取 NovelAI 设置失败：{exc}")
+
+    def _sync_nai_selection(self, provider):
+        selected = provider == official.NOVELAI
+        self.generic_image_panel.setVisible(not selected)
+        self.nai_panel.setVisible(selected)
+        tags = self.prompt_generator_tab.nai_tags
+        combo = self.official_image_tab.provider
+        debug = self.single_gen_debug_tab
+        if selected:
+            self._refresh_nai_summary(provider)
+            self._before_nai = (tags.isChecked(), combo.currentIndex(), debug.channel_combo.currentText())
+            if debug.channel_combo.currentText() == "Gemini":
+                debug.channel_combo.setCurrentText(debug.NAI_CHANNEL)
+            tags.setChecked(True)
+            if combo.isEnabled():
+                combo.setCurrentIndex(combo.findData(provider))
+        elif hasattr(self, "_before_nai"):
+            checked, index, channel = self._before_nai
+            del self._before_nai
+            tags.setChecked(checked)
+            if debug.channel_combo.currentText() == debug.NAI_CHANNEL:
+                debug.channel_combo.setCurrentText(channel)
+            if combo.isEnabled() and combo.currentData() == official.NOVELAI:
+                combo.setCurrentIndex(index)
+
+    def _open_nai_prompt(self, prompt, negative=None, *, images=None, quota=False):
+        if self.official_image_tab.edit_nai_prompt(prompt, negative, images=images):
+            self.main_tabs.setCurrentWidget(self.generation_root_tab)
+            self.generation_tabs.setCurrentWidget(self.official_image_tab)
+            if quota:
+                self.official_image_tab.quota_button.click()
+
     def _open_official_image_settings(self, provider):
         self.main_tabs.setCurrentWidget(self.settings_root_tab)
         self.config_tabs.setCurrentWidget(self.official_image_settings)
@@ -940,6 +1029,9 @@ class AppWindow(QWidget):
         永远找不到 → key 被误判为空。
         """
         api_type = self.api_type_combo.currentText().strip()
+        if api_type == official.NOVELAI:
+            cfg = official.load_official_settings(api_type, CONFIG_IMAGE_FILE, resolve_key=True)
+            return cfg["base_url"], cfg["api_key"], cfg["model"], api_type
         node = load_image_node_config(api_type)
         manual = self.img_key_input.text().strip() or str(node.get("api_key") or "")
         img_key = resolve_api_key({**node, "api_key": manual}, api_type)
@@ -1471,6 +1563,13 @@ class AppWindow(QWidget):
                     self.api_type_combo.setCurrentText(current_api)
                     self._current_api_type = current_api  # 同步状态
                     self.api_type_combo.blockSignals(False)
+                    self._sync_nai_selection(current_api)
+                    if current_api == official.NOVELAI:
+                        self.text_timeout_spin.setValue(int(config.get("text_analysis_timeout_seconds", 120)))
+                        self._cached_image_models = config.get("cached_image_models", [])
+                        if self._cached_image_models:
+                            self.img_model_combo.setItems(self._cached_image_models)
+                        return
                     # 【修改结束】
                     
                     # 读取对应API的配置
@@ -1836,6 +1935,9 @@ class AppWindow(QWidget):
         
         # 2. 【新增】更新跟踪变量为新的 API 类型
         self._current_api_type = api_type
+        self._sync_nai_selection(api_type)
+        if api_type == official.NOVELAI:
+            return
         
         # 3. 【新增】临时阻断会自动触发保存的控件信号，防止渲染新数据时引发大量错误覆盖
         self.default_ar_combo.blockSignals(True)
@@ -1934,6 +2036,8 @@ class AppWindow(QWidget):
         self.img_resolution_combo.blockSignals(False)
 
     def save_image_config(self, silent=False):
+        if getattr(self, "_loading_image_config", False):
+            return
         current_api_global = self.api_type_combo.currentText()
         # 【新增】目标保存的API节点使用跟踪的变量，保障切换时数据存入旧节点
         target_api_node = getattr(self, "_current_api_type", current_api_global)
@@ -1944,9 +2048,23 @@ class AppWindow(QWidget):
             try:
                 with open(CONFIG_IMAGE_FILE, "r", encoding="utf-8") as f:
                     existing_config = json.load(f)
-            except Exception:
-                pass
-        
+            except (OSError, ValueError) as exc:
+                if not silent:
+                    QMessageBox.warning(self, "配置读取失败", str(exc))
+                return
+        if not isinstance(existing_config, dict):
+            return
+        existing_config["current_api"] = current_api_global
+        existing_config["text_analysis_timeout_seconds"] = int(self.text_timeout_spin.value())
+        if target_api_node == official.NOVELAI:
+            # NAI uses the official settings form. The hidden generic fields belong to a different node.
+            try:
+                official.write_local_config(CONFIG_IMAGE_FILE, existing_config)
+            except OSError as exc:
+                if not silent:
+                    QMessageBox.warning(self, "保存配置失败", str(exc))
+            return
+
         # 更新配置
         api_config = {
             "base_url": self.img_url_input.text().strip() or "",
@@ -1993,14 +2111,10 @@ class AppWindow(QWidget):
                 # 用户改了 .env 却看不到变化，等于把环境变量变成"一次性导入"。
                 api_config.pop(field, None)
 
-        config["current_api"] = current_api_global
-        config["text_analysis_timeout_seconds"] = int(self.text_timeout_spin.value())
-        # 【修改】将数据保存到正确的节点 target_api_node 下
-        config["apis"][target_api_node] = api_config
+        config["apis"][target_api_node] = {**raw_node, **api_config}
         config["cached_image_models"] = getattr(self, "_cached_image_models", [])
         try:
-            with open(CONFIG_IMAGE_FILE, "w", encoding="utf-8") as f:
-                json.dump(config, f, ensure_ascii=False, indent=4)
+            official.write_local_config(CONFIG_IMAGE_FILE, config)
             if not silent:
                 QMessageBox.information(self, "成功", f"生图配置已保存至 {CONFIG_IMAGE_FILE}")
         except Exception as e:

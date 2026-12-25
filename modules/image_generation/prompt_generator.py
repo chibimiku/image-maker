@@ -9,6 +9,7 @@ from openai import OpenAI
 
 # 复用 single_analyzer 中的生图线程
 from modules.image_analysis.single_analyzer import ImageGenWorkerThread
+from modules.others import novelai_api as nai
 from utils.image_upscale_runtime import JpgAutoUpscaleThread, list_esrgan_models, normalize_upscale_options
 from utils.prompt_loader import read_prompt_file, render_prompt_file, find_missing_prompt_files
 from utils.styles import style_prompt, style_ref_image, ref_image_valid, build_ref_gen_params
@@ -17,16 +18,24 @@ from utils.style_ref_widget import StyleRefModeCombo
 
 PROMPT_GENERATOR_SYSTEM_FILE = "prompt-generator-system.md"
 PROMPT_GENERATOR_USER_FILE = "prompt-generator-user.md"
+PROMPT_GENERATOR_NAI_FILE = "prompt-generator-nai.md"
+PROMPT_GENERATOR_NAI_USER_FILE = "prompt-generator-nai-user.md"
 
 
-def get_prompt_generator_missing_prompt_files():
-    return find_missing_prompt_files([PROMPT_GENERATOR_SYSTEM_FILE, PROMPT_GENERATOR_USER_FILE])
+def _generator_files(nai_tags):
+    if nai_tags:
+        return PROMPT_GENERATOR_NAI_FILE, PROMPT_GENERATOR_NAI_USER_FILE
+    return PROMPT_GENERATOR_SYSTEM_FILE, PROMPT_GENERATOR_USER_FILE
+
+
+def get_prompt_generator_missing_prompt_files(nai_tags=False):
+    return find_missing_prompt_files(_generator_files(nai_tags))
 
 class TextPromptGenThread(QThread):
     log_signal = pyqtSignal(str)
     finish_signal = pyqtSignal(list)
 
-    def __init__(self, api_key, base_url, model_name, keywords, length_str, count):
+    def __init__(self, api_key, base_url, model_name, keywords, length_str, count, nai_tags=False, nai_model=None):
         super().__init__()
         self.api_key = api_key
         self.base_url = base_url
@@ -34,16 +43,20 @@ class TextPromptGenThread(QThread):
         self.keywords = keywords
         self.length_str = length_str
         self.count = count
+        self.nai_tags = nai_tags
+        self.nai_model = nai_model or nai.DEFAULTS["model"]
 
     def run(self):
         self.log_signal.emit("开始生成提示词，请稍候...")
         try:
             from utils.net_proxy import openai_http_kwargs
             client = OpenAI(api_key=self.api_key, base_url=self.base_url, **openai_http_kwargs())
-            system_prompt = read_prompt_file(PROMPT_GENERATOR_SYSTEM_FILE).strip()
+            system_file, user_file = _generator_files(self.nai_tags)
+            system_prompt = read_prompt_file(system_file).strip()
             user_prompt = render_prompt_file(
-                PROMPT_GENERATOR_USER_FILE,
+                user_file,
                 {
+                    "nai_model": self.nai_model,
                     "count": self.count,
                     "keywords": self.keywords,
                     "length_str": self.length_str,
@@ -61,12 +74,22 @@ class TextPromptGenThread(QThread):
             )
             result_json = json.loads(response.choices[0].message.content)
             prompts = result_json.get("prompts", [])
+            if not isinstance(prompts, list):
+                raise ValueError("prompts 应为数组")
+            for item in prompts:
+                if isinstance(item, str):
+                    continue
+                if not (self.nai_tags and isinstance(item, dict) and isinstance(item.get("prompt"), str)
+                        and isinstance(item.get("negative_prompt"), str)):
+                    raise ValueError("提示词条目格式错误")
             self.finish_signal.emit(prompts)
         except Exception as e:
             self.log_signal.emit(f"生成提示词失败: {e}")
             self.finish_signal.emit([])
 
 class PromptCellWidget(QFrame):
+    nai_requested = pyqtSignal(str, object)
+
     def __init__(self, prompt_text, style_getter_func, img_config_getter_func, save_img_cfg_callback, ar_policy_getter_func=None, upscale_options_getter_func=None, style_ref_getter_func=None, color_getter_func=None):
         super().__init__()
         self.get_style = style_getter_func
@@ -91,11 +114,18 @@ class PromptCellWidget(QFrame):
         
         # 提示词编辑框
         self.text_edit = QTextEdit()
-        self.text_edit.setPlainText(prompt_text)
+        paired = isinstance(prompt_text, dict)
+        self.text_edit.setPlainText(prompt_text["prompt"] if paired else prompt_text)
         self.text_edit.setMinimumHeight(80)
         self.text_edit.setMaximumHeight(120)
         self.text_edit.setStyleSheet("QTextEdit { border: 1px solid #ddd; background-color: white; }")
         layout.addWidget(self.text_edit)
+        self.nai_negative = None
+        if paired:
+            self.nai_negative = QLineEdit(prompt_text["negative_prompt"])
+            self.nai_negative.setPlaceholderText("NAI 负向词")
+            self.nai_negative.setToolTip("NAI 负向词，角色顺序与上方正向词对应")
+            layout.addWidget(self.nai_negative)
         
         # 按钮组
         btn_layout = QHBoxLayout()
@@ -106,6 +136,11 @@ class PromptCellWidget(QFrame):
         btn_layout.addWidget(self.copy_btn)
         btn_layout.addWidget(self.gen_btn)
         layout.addLayout(btn_layout)
+        self.nai_btn = QPushButton("送到 NAI 编辑")
+        self.nai_btn.setToolTip("带入本卡的正负词，不发送请求，也不附带画风参考图。")
+        self.nai_btn.clicked.connect(self._send_nai)
+        self.gen_btn.setVisible(not paired)
+        layout.addWidget(self.nai_btn)
         
         # 图像展示区
         self.img_label = QLabel("暂无图片")
@@ -129,12 +164,21 @@ class PromptCellWidget(QFrame):
 
 
     def copy_to_clipboard(self):
-        clipboard = QApplication.clipboard()
-        clipboard.setText(self.text_edit.toPlainText())
+        text = self.text_edit.toPlainText()
+        if self.nai_negative is not None:
+            text = json.dumps({"prompt": text, "negative_prompt": self.nai_negative.text()}, ensure_ascii=False)
+        QApplication.clipboard().setText(text)
+
+    def _send_nai(self):
+        negative = self.nai_negative.text().strip() if self.nai_negative is not None else None
+        self.nai_requested.emit(self.text_edit.toPlainText().strip(), negative)
 
     def generate_image(self):
         self.save_img_cfg()
         img_base_url, img_key, model_name, api_type = self.get_img_config()
+        if api_type == nai.PROVIDER:
+            self._send_nai()
+            return
         if not img_key:
             QMessageBox.warning(self, "缺少配置", "生图 API Key 不能为空！")
             return
@@ -226,8 +270,11 @@ class PromptCellWidget(QFrame):
             self._post_threads.remove(thread)
 
 class PromptGeneratorWidget(QWidget):
-    def __init__(self, config_getter_func, img_config_getter_func, styles_getter_func, save_img_cfg_callback, ar_policy_getter_func=None, upscale_options_getter_func=None, upscale_options_changed_callback=None):
+    nai_requested = pyqtSignal(str, object)
+
+    def __init__(self, config_getter_func, img_config_getter_func, styles_getter_func, save_img_cfg_callback, ar_policy_getter_func=None, upscale_options_getter_func=None, upscale_options_changed_callback=None, nai_model_getter=None):
         super().__init__()
+        self.nai_model_getter = nai_model_getter
         self.get_text_config = config_getter_func
         self.get_img_config = img_config_getter_func
         self.get_styles = styles_getter_func
@@ -259,6 +306,9 @@ class PromptGeneratorWidget(QWidget):
         self.count_spin.setRange(1, 16)
         self.count_spin.setValue(4)
         control_layout.addWidget(self.count_spin)
+        self.nai_tags = QCheckBox("NAI 标签格式")
+        self.nai_tags.setToolTip("用现有文本模型生成英文正负词，逐条送到 NovelAI 预览。复制为 CLI 可读的 JSON。")
+        control_layout.addWidget(self.nai_tags)
         
         main_layout.addLayout(control_layout)
 
@@ -352,7 +402,7 @@ class PromptGeneratorWidget(QWidget):
         self._refresh_style_ref_availability()
 
     def generate_prompts(self):
-        missing_prompt_files = get_prompt_generator_missing_prompt_files()
+        missing_prompt_files = get_prompt_generator_missing_prompt_files(self.nai_tags.isChecked())
         if missing_prompt_files:
             missing_text = "\n".join(missing_prompt_files)
             QMessageBox.warning(self, "缺少 Prompt 文件", f"以下 Prompt 文件不存在，请补齐后再执行：\n{missing_text}")
@@ -367,12 +417,18 @@ class PromptGeneratorWidget(QWidget):
             QMessageBox.warning(self, "提示", "请输入关键词要求！")
             return
 
+        try:
+            nai_model = self.nai_model_getter() if self.nai_tags.isChecked() and self.nai_model_getter else None
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "读取 NAI 模型失败", str(exc))
+            return
         self.gen_prompts_btn.setEnabled(False)
         self.clear_grid()
         
         self.gen_thread = TextPromptGenThread(
             api_key=api_key, base_url=base_url, model_name=model_name,
-            keywords=keywords, length_str=self.length_combo.currentText(), count=self.count_spin.value()
+            keywords=keywords, length_str=self.length_combo.currentText(), count=self.count_spin.value(),
+            nai_tags=self.nai_tags.isChecked(), nai_model=nai_model,
         )
         self.gen_thread.log_signal.connect(self.status_label.setText)
         self.gen_thread.finish_signal.connect(self.on_prompts_generated)
@@ -483,4 +539,5 @@ class PromptGeneratorWidget(QWidget):
                 color_getter_func=self.color_selector.snapshot
             )
 
+            cell.nai_requested.connect(self.nai_requested)
             self.grid_layout.addWidget(cell, row, col)
