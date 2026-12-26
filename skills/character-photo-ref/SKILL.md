@@ -19,10 +19,11 @@ description: 从微博（相册 / 超话）与推特 X（用户时间线 / 媒�
 | 脚本 | 作用 |
 |---|---|
 | `weibo_person.py` | 解析昵称→UID、抓图片墙（分页）、抓每帖详情、输出精简帖子列表 |
-| `twitter_person.py` | X 抓取：`--api guest`（访客 GraphQL，需代理，限少量推文）或 `--api socialdata`（第三方 API，需 key）；解析 screen_name→UID、拉时间线、提取图片/视频 URL；另支持登录 Cookie |
+| `twitter_person.py` | X 抓取：`--api guest`（访客 GraphQL，需代理，限少量推文）或 `--api socialdata`（第三方 API，需 key）；解析 screen_name→UID、拉时间线、提取图片/视频 URL；另支持登录 Cookie；`--download` 配 `--skip-retweets` 只收本人推文媒体 |
 | `contact_sheets.py` | 下载缩略图并生成 6×6 联系表（带编号），输出 `cands.json` 供挑选 |
 | `download_selected.py` | 按联系表编号批量下载原图，写 `manifest.json`（含来源 URL） |
 | `import_refs.py` | 把选好的图导入角色库：`photos/01..NN.jpg`、`photos-manifest.json`、`profile.md`，并同步 `characters.json`、`character_index.json/.md`、`README.md` 与人数 |
+| `build_media_manifest.py` | 从 `media/` 已下载原图生成逐图 `manifest.json`（尺寸/SHA-256/来源）与 6×6 图像级联系表 |
 
 ## 流程
 
@@ -34,7 +35,8 @@ description: 从微博（相册 / 超话）与推特 X（用户时间线 / 媒�
   - 说明：微博图片墙一般只覆盖最近 1–2 年；更早作品可用帖子关键词搜索或相册分类容器补充。视频帖（`video: true`）可用 ffmpeg/cv2 截帧补图（星之海即从视频截帧）。
 - 推特：`python skills/character-photo-ref/scripts/twitter_person.py --screen-name <handle> --slug <slug> --out cache/temp`
   - 先确认 handle（例如 Shika小鹿鹿 → @Shika42516408）；可用 web 搜索交叉验证，避免抓错人。
-  - 需要下载媒体时加 `--download <dir>`。
+  - 需要下载媒体时加 `--download <dir>`；只收本人作品时加 `--skip-retweets`。
+  - 下载后生成逐图清单与图像级联系表：`python skills/character-photo-ref/scripts/build_media_manifest.py --workdir <dir> --slug <slug>`。
 - 推特与微博可都抓（同名人物），但选择时避免同一造型重复；挑选来源以清晰、高分辨率、无水印遮挡为准。
 
 ### 2. 生成联系表并人工挑图

@@ -73,7 +73,8 @@ def _gql(s, proxies, qid: str, op: str, variables: dict):
 
 def _walk_entries(data: dict):
     """返回 (tweets, bottom_cursor)。兼容普通 UserTweets 结构。"""
-    outlines = (((data or {}).get("user") or {}).get("result") or {}).get("timeline", {}).get("timeline", {})
+    root = data.get("data", data) if isinstance(data, dict) else {}
+    outlines = (((root or {}).get("user") or {}).get("result") or {}).get("timeline", {}).get("timeline", {})
     for inst in outlines.get("instructions", []) or []:
         for e in inst.get("entries") or []:
             ec = e.get("content") or {}
@@ -119,10 +120,16 @@ def parse_tweet(tr: dict) -> dict:
             elif m.get("media_url_https"):
                 media.append({"type": mtype, "url": m.get("media_url_https")})
     tid = tr.get("rest_id") or leg.get("id_str") or ""
+    links = []
+    for u in ((leg.get("entities") or {}).get("urls") or []):
+        link = u.get("expanded_url") or u.get("url")
+        if link and link not in links:
+            links.append(link)
     return {
         "id": tid,
         "created_at": leg.get("created_at"),
         "text": (leg.get("full_text") or "").replace("\n", " "),
+        "links": links,
         "media": media,
         "screen_name": uname,
         "tweet_url": f"https://x.com/{uname or 'i'}/status/{tid}",
@@ -134,7 +141,7 @@ def parse_tweet(tr: dict) -> dict:
 def fetch_person(screen_name: str, slug: str, out_dir: str, proxy: str | None,
                  max_pages: int = 8, auth_token: str | None = None, ct0: str | None = None,
                  qid_user: str = USER_BY_SCREEN_NAME_QID, qid_tweets: str = USER_TWEETS_QID,
-                 download_dir: str | None = None) -> dict:
+                 download_dir: str | None = None, skip_retweets: bool = False) -> dict:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     s, proxies = make_session(proxy, auth_token, ct0)
@@ -148,7 +155,7 @@ def fetch_person(screen_name: str, slug: str, out_dir: str, proxy: str | None,
         "rest_id": uid,
         "name": ((res.get("core") or {}).get("name")) or ((res.get("legacy") or {}).get("name")),
         "description": ((res.get("legacy") or {}).get("description") or (res.get("core") or {}).get("description"))[:500],
-        "followers": ((res.get("relationship_counts") or {}).get("followers")),
+        "followers": ((res.get("relationship_counts") or {}).get("followers")) or ((res.get("legacy") or {}).get("followers_count")),
     }
     (out / f"{slug}_x_profile.json").write_text(json.dumps(prof, ensure_ascii=False, indent=1), encoding="utf-8")
 
@@ -189,6 +196,8 @@ def fetch_person(screen_name: str, slug: str, out_dir: str, proxy: str | None,
         dl = Path(download_dir)
         dl.mkdir(parents=True, exist_ok=True)
         for t in tweets:
+            if skip_retweets and t["is_retweet"]:
+                continue
             for i, m in enumerate(t["media"]):
                 fn = dl / f"{t['id']}_{i}.{'mp4' if m['type'] == 'video' else 'jpg'}"
                 if fn.exists():
@@ -317,6 +326,7 @@ def main() -> int:
     ap.add_argument("--user-by-screen-name-qid", default=USER_BY_SCREEN_NAME_QID)
     ap.add_argument("--user-tweets-qid", default=USER_TWEETS_QID)
     ap.add_argument("--download", default="")
+    ap.add_argument("--skip-retweets", action="store_true", help="下载媒体时跳过转推，只收本人原创推文的媒体")
     args = ap.parse_args()
     if args.api == "socialdata":
         if not args.api_key:
@@ -326,7 +336,7 @@ def main() -> int:
         return 0
     fetch_person(args.screen_name, args.slug, args.out, args.proxy, args.max_pages,
                  args.auth_token, args.ct0, args.user_by_screen_name_qid, args.user_tweets_qid,
-                 args.download or None)
+                 args.download or None, args.skip_retweets)
     return 0
 
 
