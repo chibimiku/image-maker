@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 965" width="1120" height="965" role="img" aria-labelledby="title desc">
+<title id="title">《白线》两次交锋与四页试排</title>
+<desc id="desc">镜头一直在场地南侧。白衣在左，黑衣在右。第一次两盾相撞，白衣被推到界内边缘。第二次白衣沿边线向南侧让开，黑衣继续向左冲，踏入红沙落败。下方标出四页的主格和翻页时机。</desc>
+<style>
+text{font-family:"Microsoft YaHei","PingFang SC",sans-serif;fill:#192b42;font-size:17px}.sm{font-size:15px}.hd{font-size:22px;font-weight:700}.head{font-size:35px;font-weight:700}.accent{fill:#974126;font-weight:700}.l{fill:#fff}.c{text-anchor:middle}.shape{stroke:#192b42;stroke-width:2}.arr{stroke:#243351;stroke-width:3;fill:none;marker-end:url(#tip)}.go{fill:none;stroke:#00786c;stroke-width:4;marker-end:url(#tealTip)}.ghost{opacity:.29}.dash{fill:none;stroke:#192b42;stroke-dasharray:6 6;stroke-width:1.5}.paper{fill:#fffdf6;stroke:#192b42;stroke-width:1.6}.hit{fill:#243351;stroke:#192b42;stroke-width:1.6}.soft{fill:#c1e1da;stroke:#192b42;stroke-width:1.6}
+</style>
+<defs>
+<marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#243351"/></marker>
+<marker id="tealTip" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L5 3L0 6Z" fill="#00786c"/></marker>
+<g id="stage">
+<rect width="336" height="196" fill="#e0e6e8"/><rect width="65" height="196" fill="#be6046"/><path d="M65 0V196" stroke="white" stroke-width="7"/>
+<path class="dash" d="M73 71H325"/><text x="12" y="27" class="sm l">红沙</text>
+<path d="M160 204l8-10 8 10M156 207h24v10h-24" fill="#192b42"/><text x="192" y="217" class="sm">机位在近侧</text>
+</g>
+<g id="white"><circle r="18" fill="white" class="shape"/><path d="M20 -24Q31 0 20 24" stroke="#00786c" stroke-width="7" fill="none"/></g>
+<g id="black"><circle r="18" fill="#192b42"/><path d="M-20 -24Q-31 0 -20 24" stroke="#192b42" stroke-width="7" fill="none"/></g>
+</defs>
+<rect width="1120" height="965" fill="#f8f4eb"/>
+<text x="36" y="49" class="accent">动作分镜　 /　 四页演练《白线》</text>
+<text x="36" y="105" class="head">相同的起手，第二次为什么扑空？</text>
+<text x="36" y="143">白衣守左，黑衣从右向左推。任一脚落在红沙上就输。弧线表示盾，淡色表示移动前后的位置。</text>
+<g transform="translate(36 220)">
+<text y="-22" class="hd">01　挡住，却丢了退路</text><use href="#stage"/>
+<use href="#white" x="154" y="71"/><use href="#black" x="209" y="71"/>
+<path class="arr" d="M305 71H236"/><path class="go" d="M150 107H94"/><use href="#white" class="ghost" x="94" y="71"/>
+<path d="M181 37v-15M172 40l-10-12M190 40l10-12" stroke="#b94f1f" stroke-width="3"/>
+<text x="94" y="155" class="sm">推撞后只剩半掌宽</text>
+<text y="251">先让读者看清两面盾撞在一起。</text>
+<text y="278">白衣退到线边，再挨一下就会输。</text>
+</g>
+<g transform="translate(392 220)">
+<text y="-22" class="hd">02　沿线侧移，留出空隙</text><use href="#stage"/>
+<use href="#white" class="ghost" x="94" y="71"/><use href="#black" x="203" y="71"/><path class="arr" d="M296 71H231"/>
+<path class="go" d="M94 94V130"/><use href="#white" x="94" y="155"/><path class="arr" d="M171 71H130"/>
+<text x="146" y="155" class="sm">向镜头一侧闪开</text>
+<text y="251">脚尖先转，身体再沿白线让开。</text>
+<text y="278">白衣没有向左退，黑盾仍往左冲。</text>
+</g>
+<g transform="translate(748 220)">
+<text y="-22" class="hd">03　冲过头，谁踩线外？</text><use href="#stage"/>
+<use href="#white" x="94" y="155"/><use href="#black" x="80" y="71"/><path class="arr" d="M223 71H113"/>
+<path d="M78 87L45 112" stroke="#192b42" stroke-width="6"/><ellipse cx="40" cy="115" rx="14" ry="7" fill="#192b42" transform="rotate(-18 40 115)"/>
+<path d="M22 103l-8-8M33 98l-3-13M20 118l-11 4" stroke="#fff1c3" stroke-width="3"/>
+<text x="148" y="155" class="sm">白衣双脚仍在界内</text>
+<text y="251">先让黑盾穿过白衣原先的位置。</text>
+<text y="278">黑鞋落沙和沙粒扬起留到翻页后。</text>
+</g>
+<path d="M36 535H1084" stroke="#ada79a"/>
+<text x="36" y="578" class="hd">从站位到分格</text>
+<text x="230" y="578">上面是俯视关系图。下面按左装左读试排，深色是主格。P02 与 P03 同时可见。</text>
+<g transform="translate(64 620)">
+<rect class="paper" width="176" height="247"/><path class="soft" d="M5 5H171V70H5Z"/><path class="paper" d="M5 77H53V161H5Z"/><path class="hit" d="M58 77H171V161H58Z"/><path class="paper" d="M5 169H171V242H5Z"/>
+<g class="c"><text x="88" y="43">场地和规则</text><text x="29" y="125" class="sm">蹬地</text><text x="115" y="125" class="l">两盾相撞</text><text x="88" y="210">鞋跟逼近白线</text><text x="88" y="278" class="accent">P01　退无可退</text></g></g>
+<g transform="translate(336 620)">
+<rect class="paper" width="176" height="247"/><path class="hit" d="M5 5H99L87 242H5Z"/><path class="soft" d="M104 5H171V80H100Z"/><path class="paper" d="M100 88H171V159H96Z"/><path class="soft" d="M96 167H171V242H92Z"/>
+<g class="c"><text x="49" y="111" class="l">过肩看</text><text x="49" y="138" class="l">退路</text><text x="136" y="49" class="sm">看空地</text><text x="134" y="130" class="sm">再蹬地</text><text x="132" y="211" class="sm">转脚尖</text><text x="88" y="278" class="accent">P02　选择</text></g></g>
+<g transform="translate(552 620)">
+<rect class="paper" width="176" height="247"/><path class="paper" d="M5 5H171V42L5 65Z"/><path class="hit" d="M5 72L171 49V187H5Z"/><path class="soft" d="M5 195H171V242H5Z"/>
+<g class="c"><text x="88" y="34">两盾逼近</text><text x="88" y="117" class="l">黑盾扑空</text><text x="88" y="145" class="l sm">两道轮廓分开</text><text x="88" y="224">黑鞋悬空</text><text x="88" y="278" class="accent">P03　错开</text></g></g>
+<g transform="translate(824 620)">
+<rect class="paper" width="176" height="247"/><path class="hit" d="M5 5H171V171H5Z"/><path class="paper" d="M5 180H171V242H5Z"/>
+<g class="c"><text x="88" y="81" class="l">回到俯视</text><text x="88" y="111" class="l">黑鞋落入红沙</text><text x="88" y="217">回头看空地</text><text x="88" y="278" class="accent">P04　判定</text></g></g>
+<g class="c"><text x="288" y="728" class="sm">翻页</text><path d="M264 746H311" class="arr"/><text x="776" y="728" class="sm">翻页</text><path d="M752 746H799" class="arr"/></g>
+<text x="36" y="941" class="sm">试读时遮住 P04。此时应能看懂侧闪，却还不能确定谁输。再揭开 P04，看谁的鞋底碰到了红沙。</text>
+</svg>

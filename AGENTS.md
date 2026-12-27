@@ -24,6 +24,7 @@
 
 | 需求 | 仓库技能 |
 |---|---|
+| 漫画、同人本的创作与改稿，绘制前先做分镜 | `manga-storyboard` |
 | 列角色、按人设出图、角色 × 场景 × 怪物卡 | `character-list`、`character-image`、`adventure-scene-cards` |
 | 洋装、汉服、JK、旗袍、袜鞋与穿搭 | `lolita-fashion-image`，分品类来源见该技能的 `references/fashion-sources.md` |
 | 找多角度姿势、将来图转成白模和深度图入库 | `qwen21-nsfw-pose`、`pose-from-image` |
@@ -136,6 +137,8 @@ python tools/analysis_gpt_run.py --json "<分析结果>" --style "<预设>" --mo
 ### 表情与动作
 
 按动作和接触点逐人写头朝向、视线目标、眼睛开合及嘴部反应。远景突出转头和节奏，近景补眉眼、面颊。只有需要时才看镜头。眼形与线条交给预设。核对表情与动作相容，保留用户指定及编辑范围外的细节。
+
+- 束缚具/道具材质随主题，不锁定铁/黑皮；按场景与衣装选金、玉、银、珍珠、木、缎带等。
 
 ### GPT 画风参考
 
@@ -267,4 +270,4 @@ python -u tools/sd_batch_gen.py --theme-file "prompts/sd-batch/<主题>.txt" --o
 | 审计与恢复 | `test_first_image_audit_state.py`、`test_generation_checkpoint.py`、`test_refine_delivery.py` |
 | 投稿与拆组 | `test_publish_server_groups.py`、`test_publish_server_image_lookup.py`、`test_publish_variant.py`、`test_ungroup_publish.py`、`test_restore_publish_groups.py` |
 
-根文件按 UTF-8 实际字节计尽量控制在 32 KiB 以内，若新增下级指令文件，须为其留出空间。PowerShell 可用 `(Get-Item -LiteralPath .\AGENTS.md).Length` 检查。
+本文件按 UTF-8 计尽量不超 32 KiB，新增下级指令文件时须留空间。

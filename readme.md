@@ -31,6 +31,17 @@ python tools/char_list.py
 git submodule update --init submodules/image-maker-poses
 ```
 
+先看[姿势总索引](submodules/image-maker-poses/INDEX.md)。在主仓根目录运行以下命令，直接查各分类的 `catalog.json`。多个词用空格分开，结果必须包含全部词。
+
+```powershell
+python -X utf8 tools/ref_query.py poses "箱缚" --category bdsm_pose --json
+python -X utf8 tools/ref_query.py poses "墙铐" --category imprisonment --angle 正面
+python -X utf8 tools/ref_query.py poses "回眸" --category sexy_pose
+python -X utf8 tools/ref_query.py poses "拥抱" --category yuri_pose --group embrace
+```
+
+`bdsm_pose` 收录绳缚、礼仪及原 `imprisonment`，`bitch_pose` 收录写真及原 `sexy_pose`，`yuri_pose` 收录双人互动。旧分类名仅筛选原来的子集，旧 ID 可直接搜索。JSON 的 `data.results[]` 中 `image` 和 `depth` 是同一动作的绝对路径，`源图` 只用于溯源。缺图的记录会提示并跳过。
+
 新增或修改姿势参考图后，提交到子模块仓库 `submodules/image-maker-poses`，并在主仓库更新子模块指针。
 
 ## 马赛克打码工具（Windows 桌面小工具）

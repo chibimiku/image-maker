@@ -1,0 +1,4 @@
+interface:
+  display_name: "漫画分镜与绘制"
+  short_description: "按故事和场景设计漫画分镜，安排战斗节奏、分格、翻页与对白，逐页绘制和校对"
+  default_prompt: "用 $manga-storyboard 把我的故事改成漫画，按场景设计镜头和分格，逐页核对剧情与对白。"
