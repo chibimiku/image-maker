@@ -47,6 +47,57 @@ def row(item_uuid):
         return dict(conn.execute("SELECT * FROM publish_queue WHERE uuid = ?", [item_uuid]).fetchone())
 
 
+def test_publish_time_is_explicit_and_per_platform(queue):
+    result, _ = enqueue(queue, "abcd0001", {})
+    url = "/api/queue/" + result["uuid"]
+    client = ps.flask_app.test_client()
+    initial = client.get(url).json
+    assert initial["pixiv_published_at"] is initial["chichipui_published_at"] is None
+    body = {"platform": "chichipui", "status": "uploaded"}
+    assert client.put(url + "/status", json=body).status_code == 200
+    assert client.get(url).json["chichipui_published_at"] is None
+    assert client.put(url + "/status", json={
+        **body, "published_at": "2026-12-31T23:45:00+08:00"
+    }).status_code == 200
+    client.put(url + "/status", json=body)
+    ps.init_db()
+    saved = client.get(url).json
+    assert saved["chichipui_published_at"] == "2026-12-31T15:45:00.000Z"
+    assert saved["pixiv_published_at"] is None
+    assert saved["created_at"] == initial["created_at"]
+
+
+def test_group_publish_time_only_for_submitted_pages(queue):
+    ids = [enqueue(queue, f"abcd000{i}", {"group_id": "pages"})[0]["uuid"] for i in range(3)]
+    stamp = "2026-12-31T15:45:00.123Z"
+    client = ps.flask_app.test_client()
+    assert client.put("/api/queue/group/pages/status", json={
+        "platform": "pixiv", "status": "uploaded", "published_at": stamp, "uuids": ids[0]
+    }).status_code == 400
+    response = client.put("/api/queue/group/pages/status", json={
+        "platform": "pixiv", "status": "uploaded", "published_at": stamp, "uuids": ids[:2]
+    })
+    assert response.json["updated"] == 2
+    items = client.get("/api/queue/group/pages?all=1").json["items"]
+    assert [item["pixiv_published_at"] for item in items] == [stamp, stamp, None]
+    assert all(item["chichipui_published_at"] is None for item in items)
+
+
+@pytest.mark.parametrize("override", [
+    {"published_at": None}, {"published_at": "2026-02-30T12:00:00Z"},
+    {"published_at": "2026-12-31T12:00:00"}, {"status": "uploading"},
+])
+def test_invalid_publish_time_leaves_status_untouched(queue, override):
+    result, _ = enqueue(queue, "abcd0001", {"group_id": "pages"})
+    body = {"platform": "pixiv", "status": "uploaded",
+            "published_at": "2026-12-31T12:00:00Z", **override}
+    for target in (result["uuid"], "group/pages"):
+        response = ps.flask_app.test_client().put(f"/api/queue/{target}/status", json=body)
+        assert response.status_code == 400
+    assert row(result["uuid"])["pixiv_status"] == "pending"
+    assert row(result["uuid"])["pixiv_published_at"] is None
+
+
 def test_group_fields_are_stored_from_metadata(queue):
     first, _ = enqueue(queue, "aaaa0001", {"group_id": " serie-a ", "group_order": 2})
     second, _ = enqueue(queue, "aaaa0002", {"group_id": "serie-a", "group_index": "1"})
@@ -210,7 +261,9 @@ def test_gui_shows_and_edits_group_column(queue, monkeypatch):
     monkeypatch.setattr(ps, "port_is_available", lambda port: False)
     window = ps.PublishServerWindow()
     try:
-        assert window.table.columnCount() == 8
+        assert window.table.columnCount() == 10
+        assert window.table.horizontalHeaderItem(8).text() == "Pixiv 发布时间"
+        assert window.table.horizontalHeaderItem(9).text() == "Chichi-pui 发布时间"
         assert window.table.horizontalHeaderItem(7).text() == "分组"
         assert window.table.item(0, 7).text() == "series-gui"
         assert "组内顺序 4" in window.table.item(0, 7).toolTip()
