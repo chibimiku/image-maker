@@ -20,6 +20,8 @@ from pathlib import Path
 
 from flask import Flask, request, jsonify, g, send_file
 
+from modules.others.publish_status import PLATFORMS as VALID_PLATFORM, status_update
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.path.join(BASE_DIR, "conf")
 DATA_DIR = os.path.join(BASE_DIR, "data", "publish")
@@ -124,6 +126,9 @@ def init_db():
     if "status" in cols and "pixiv_status" not in cols:
         conn.execute("ALTER TABLE publish_queue RENAME COLUMN status TO pixiv_status")
         conn.execute("ALTER TABLE publish_queue ADD COLUMN chichipui_status TEXT DEFAULT 'pending'")
+    for platform in VALID_PLATFORM:
+        if f"{platform}_published_at" not in cols:
+            conn.execute(f"ALTER TABLE publish_queue ADD COLUMN {platform}_published_at TEXT")
     if "error_message" not in cols:
         conn.execute("ALTER TABLE publish_queue ADD COLUMN error_message TEXT DEFAULT ''")
     if "chichipui_image_path" not in cols:
@@ -580,8 +585,6 @@ def _add_cors_headers(resp):
     return resp
 
 
-VALID_STATUS = ("pending", "uploading", "uploaded", "error")
-VALID_PLATFORM = ("pixiv", "chichipui")
 STATUS_LABELS = {"pending": "待上传", "uploading": "正在上传", "uploaded": "已上传", "error": "错误"}
 STATUS_VALUES = {label: value for value, label in STATUS_LABELS.items()}
 
@@ -866,17 +869,13 @@ def api_update_group_status(group_id):
     Body: {"platform": "pixiv"|"chichipui", "status": "uploading"|"uploaded"|"pending"|"error",
            "uuids": ["..."]}   # uuids 可选，只改其中几张
     """
-    data = request.get_json(silent=True) or {}
-    if "status" not in data:
-        return jsonify({"code": 400, "message": "missing status"}), 400
+    data = request.get_json(silent=True)
+    try:
+        sql, args = status_update(data)
+    except ValueError as exc:
+        return jsonify({"code": 400, "message": str(exc)}), 400
     platform = data.get("platform", "pixiv")
-    if platform not in VALID_PLATFORM:
-        return jsonify({"code": 400, "message": "invalid platform, use pixiv or chichipui"}), 400
     new_status = data["status"]
-    if new_status not in VALID_STATUS:
-        return jsonify({"code": 400, "message": "invalid status"}), 400
-
-    col = "pixiv_status" if platform == "pixiv" else "chichipui_status"
     db = get_db()
     rows = db.execute(
         "SELECT * FROM publish_queue WHERE group_id = ? ORDER BY group_order ASC, id ASC",
@@ -885,10 +884,11 @@ def api_update_group_status(group_id):
     if not rows:
         return jsonify({"code": 404, "message": "group not found"}), 404
     wanted = data.get("uuids")
+    if "published_at" in data and "uuids" in data and not isinstance(wanted, list):
+        return jsonify({"code": 400, "message": "uuids must be an array"}), 400
     wanted_set = {str(u) for u in wanted} if isinstance(wanted, list) else None
     rows = [r for r in rows if wanted_set is None or r["uuid"] in wanted_set]
 
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     updated = []
     skipped = []
     for row in rows:
@@ -896,8 +896,7 @@ def api_update_group_status(group_id):
             mark_queue_file_error(db, row["uuid"], "图片文件不存在：" + row["image_path"])
             skipped.append({"uuid": row["uuid"], "reason": "image file missing"})
             continue
-        db.execute(f"UPDATE publish_queue SET {col} = ?, updated_at = ? WHERE uuid = ?",
-                   [new_status, now, row["uuid"]])
+        db.execute(sql, [*args, row["uuid"]])
         updated.append(row["uuid"])
     db.execute(
         "UPDATE publish_queue SET error_message = '' WHERE group_id = ? "
@@ -947,17 +946,12 @@ def api_get_image(item_uuid):
 def api_update_status(item_uuid):
     """修改状态: {"platform": "pixiv"|"chichipui", "status": "uploading"|"uploaded"|"pending"}"""
     data = request.get_json(silent=True)
-    if not data or "status" not in data:
-        return jsonify({"code": 400, "message": "missing status"}), 400
+    try:
+        sql, args = status_update(data)
+    except ValueError as exc:
+        return jsonify({"code": 400, "message": str(exc)}), 400
     platform = data.get("platform", "pixiv")
-    if platform not in VALID_PLATFORM:
-        return jsonify({"code": 400, "message": "invalid platform, use pixiv or chichipui"}), 400
-
     new_status = data["status"]
-    if new_status not in VALID_STATUS:
-        return jsonify({"code": 400, "message": "invalid status"}), 400
-
-    col = "pixiv_status" if platform == "pixiv" else "chichipui_status"
     db = get_db()
     row = db.execute("SELECT image_path FROM publish_queue WHERE uuid = ?", [item_uuid]).fetchone()
     if row is None:
@@ -965,11 +959,7 @@ def api_update_status(item_uuid):
     if new_status in ("pending", "uploading") and not os.path.isfile(row["image_path"]):
         mark_queue_file_error(db, item_uuid, "图片文件不存在：" + row["image_path"])
         return jsonify({"code": 409, "message": "image file missing; restore image before retrying"}), 409
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    cur = db.execute(
-        f"UPDATE publish_queue SET {col} = ?, updated_at = ? WHERE uuid = ?",
-        [new_status, now, item_uuid],
-    )
+    cur = db.execute(sql, [*args, item_uuid])
     db.execute("UPDATE publish_queue SET error_message = '' WHERE uuid = ? AND pixiv_status <> 'error' AND chichipui_status <> 'error'", [item_uuid])
     db.commit()
     if cur.rowcount == 0:
@@ -1227,9 +1217,10 @@ class PublishServerWindow(QMainWindow):
 
         # 表格
         self.table = QTableWidget()
-        self.table.setColumnCount(8)
+        self.table.setColumnCount(10)
         self.table.setHorizontalHeaderLabels(
-            ["Pixiv", "Chichi-pui", "UUID", "图片路径", "MD5", "JSON路径", "创建时间", "分组"])
+            ["Pixiv", "Chichi-pui", "UUID", "图片路径", "MD5", "JSON路径", "创建时间", "分组",
+             "Pixiv 发布时间", "Chichi-pui 发布时间"])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setAlternatingRowColors(True)
@@ -1258,6 +1249,8 @@ class PublishServerWindow(QMainWindow):
         header.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(6, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(7, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(8, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(9, QHeaderView.ResizeMode.ResizeToContents)
         splitter.addWidget(self.table)
 
         # 日志
@@ -1352,6 +1345,8 @@ class PublishServerWindow(QMainWindow):
         show_c = bool(self._config.get("show_chichipui", True))
         self.table.setColumnHidden(0, not show_p)
         self.table.setColumnHidden(1, not show_c)
+        self.table.setColumnHidden(8, not show_p)
+        self.table.setColumnHidden(9, not show_c)
         self.label_filter_pixiv.setVisible(show_p)
         self.filter_pixiv.setVisible(show_p)
         self.label_filter_chichipui.setVisible(show_c)
@@ -1529,6 +1524,19 @@ class PublishServerWindow(QMainWindow):
             if group_value:
                 group_item.setToolTip(f"分组 {group_value} · 组内顺序 {order_value}")
             self.table.setItem(i, 7, group_item)
+            for col, platform in enumerate(VALID_PLATFORM, start=8):
+                stamp = r[f"{platform}_published_at"]
+                local = ""
+                if stamp:
+                    try:
+                        dt = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                        local = dt.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+                    except (ValueError, OverflowError, OSError):
+                        local = stamp
+                published = QTableWidgetItem(local)
+                published.setToolTip(stamp or "")
+                published.setFlags(published.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                self.table.setItem(i, col, published)
 
         self.table.cellChanged.connect(self._on_cell_changed)
 

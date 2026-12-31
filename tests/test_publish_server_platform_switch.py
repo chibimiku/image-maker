@@ -123,10 +123,21 @@ def test_gui_switches_persist_and_hide_platform_columns(env, monkeypatch):
         assert window.chk_pixiv_enabled.isChecked() is False
         assert row("p-inflight")["pixiv_status"] == "error"
         assert row("p-inflight")["chichipui_status"] == "uploaded"
+        assert window.table.item(0, 9).text() == ""
+        stamp = "2026-12-31T12:00:00.123Z"
+        ps.flask_app.test_client().put("/api/queue/p-inflight/status", json={
+            "platform": "chichipui", "status": "uploaded", "published_at": stamp
+        })
+        window._refresh_table()
+        assert window.table.item(0, 9).toolTip() == stamp
+        assert window.table.item(0, 9).text()
+        assert window.table.item(0, 8).text() == ""
 
         # 显示选项：隐藏 Pixiv 列 + 筛选栏
         window.chk_show_pixiv.setChecked(False)
         assert window.table.isColumnHidden(0) is True
+        assert window.table.isColumnHidden(8) is True
+        assert window.table.isColumnHidden(9) is False
         assert window.table.isColumnHidden(1) is False
         assert window.filter_pixiv.isHidden() is True
         assert window.label_filter_pixiv.isHidden() is True
@@ -136,6 +147,7 @@ def test_gui_switches_persist_and_hide_platform_columns(env, monkeypatch):
         # 隐藏 Chichi-pui 列
         window.chk_show_chichipui.setChecked(False)
         assert window.table.isColumnHidden(1) is True
+        assert window.table.isColumnHidden(9) is True
         assert window.filter_chichipui.isHidden() is True
 
         # 打开 Pixiv 投稿并持久化

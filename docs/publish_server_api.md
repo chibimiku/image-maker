@@ -57,6 +57,8 @@ GET /api/queue
 |------|------|
 | `pixiv_status` | Pixiv 投稿状态：`pending` / `uploading` / `uploaded` / `error` |
 | `chichipui_status` | Chichi-pui 投稿状态：`pending` / `uploading` / `uploaded` / `error` |
+| `pixiv_published_at` | Pixiv 发布时间，UTC 字符串或 `null` |
+| `chichipui_published_at` | Chichi-pui 发布时间，UTC 字符串或 `null` |
 | `error_message` | 发布错误原因；缺图时包含缺失文件路径 |
 | `group_id` | 分组标识（多图同稿）；空串表示单张稿件 |
 | `group_order` | 组内页码，升序发布 |
@@ -200,6 +202,7 @@ PUT /api/queue/{uuid}/status
 |------|------|------|------|
 | `platform` | string | 是 | 目标平台：`pixiv` 或 `chichipui` |
 | `status` | string | 是 | 新状态：`pending` / `uploading` / `uploaded` / `error` |
+| `published_at` | string | 否 | 确认发布成功时传入，见 §5.5 |
 
 ### 成功响应
 
@@ -261,6 +264,7 @@ PUT /api/queue/group/{group_id}/status
 | `platform` | string | 是 | `pixiv` 或 `chichipui` |
 | `status` | string | 是 | `pending` / `uploading` / `uploaded` / `error` |
 | `uuids` | array | 否 | 只改其中几张；不传就是整组 |
+| `published_at` | string | 否 | 为本次提交的所有页写入同一发布时间，见 §5.5 |
 
 组内缺图的记录不会被设成 `pending`/`uploading`，而是标为 `error` 并出现在 `skipped` 里，其余照改。
 
@@ -313,6 +317,25 @@ PUT /api/queue/group/{group_id}/status
 
 ---
 
+## 5.5 发布成功后回写发布时间（site-utils 油猴脚本）
+
+收到平台发布成功的确认后，调用现有状态接口，一次写入状态和时间。选择文件、点击提交或仅完成图片上传时不要写入。
+
+- 单图用 `PUT /api/queue/{uuid}/status`。
+- 多图同稿用 `PUT /api/queue/group/{group_id}/status`，可附加 `uuids` 数组限定实际发布的页面。
+
+请求使用 `Content-Type: application/json`。
+
+```json
+{"platform":"chichipui","status":"uploaded","published_at":"2026-12-31T15:45:00.123Z"}
+```
+
+传入 `published_at` 时必须指定 `platform`（`pixiv` 或 `chichipui`）和 `status: "uploaded"`。优先使用平台返回的发布时间，拿不到时可在确认成功时取 `new Date().toISOString()`。支持秒或三位毫秒，必须带 `Z` 或时区偏移（如 `2026-12-31T23:45:00+08:00`）。无效时间、显式 `null` 或错误状态返回 HTTP 400，状态和时间都不修改。
+
+成功返回 HTTP 200 和 `code: 0`，响应结构沿用 §5、§5.2。组请求核对返回的 `uuids`。回写失败时保留原时间重试回写，避免重复投稿。再次明确传入时间会覆盖该平台的时间。省略该字段保留原值，新入队和旧库升级时均为 `null`。
+
+用 `GET /api/queue/{uuid}` 读取顶层字段 `pixiv_published_at` 和 `chichipui_published_at`，整组可查 `GET /api/queue/group/{group_id}?all=1` 的 `items`。接口统一返回 UTC 毫秒时间，窗口显示本机时间。
+
 ## 油猴脚本使用示例（Blob 方式）
 
 ```javascript
@@ -336,11 +359,12 @@ const dt = new DataTransfer();
 dt.items.add(file);
 document.querySelector("input[type=file]").files = dt.files;
 
-// 4. 上传成功后修改 Pixiv 状态
+// 4. 仅在 Pixiv 确认发布成功后执行
+const published_at = new Date().toISOString();
 await fetch(`${BASE}/api/queue/${data.uuid}/status`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ platform: "pixiv", status: "uploaded" })
+    body: JSON.stringify({ platform: "pixiv", status: "uploaded", published_at })
 });
 ```
 
@@ -363,11 +387,12 @@ for (const page of pages) {
 }
 // ……把 files 一次性塞进多选上传控件，提交成一份多页作品……
 
-// 收尾：整组一起改状态（也可以逐条 PUT /api/queue/{uuid}/status）
+// 平台确认整组发布成功后执行
+const published_at = new Date().toISOString();
 await fetch(`${BASE}/api/queue/group/${encodeURIComponent(data.group_id)}/status`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ platform: "pixiv", status: "uploaded" })
+    body: JSON.stringify({ platform: "pixiv", status: "uploaded", published_at, uuids: pages.map(p => p.uuid) })
 });
 ```
 
