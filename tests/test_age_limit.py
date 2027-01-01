@@ -9,8 +9,9 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from utils.age_limit import (AGE_LIMIT_DEFAULT, AGE_LIMIT_LEVELS, describe_age_limit,
-                             ensure_age_limit, normalize_age_limit)
+from utils.age_limit import (AGE_LIMIT_DEFAULT, AGE_LIMIT_LEVELS, derive_age_limit,
+                             describe_age_limit, ensure_age_limit, normalize_age_evidence,
+                             normalize_age_limit, validate_age_limit_evidence)
 from modules.image_analysis import single_analyzer as module
 from modules.image_analysis import analysis_pipeline as pipeline
 
@@ -39,6 +40,43 @@ def test_ensure_age_limit_fills_and_repairs():
     payload = {"age_limit": "r-15"}
     assert ensure_age_limit(payload) is payload
     assert ensure_age_limit(None) is None
+
+
+@pytest.mark.parametrize("evidence,expected", [
+    (["full_coverage", "garter_and_thighhighs", "suggestive_only"], "all"),
+    (["off_shoulder_or_cleavage", "suggestive_only"], "all"),
+    (["visible_underwear"], "r-15"),
+    (["bare_breasts"], "r-15"),
+    (["bare_buttocks"], "r-15"),
+    (["mild_violence"], "r-15"),
+    (["genitalia"], "r-18"),
+    (["explicit_sex"], "r-18"),
+    (["gore"], "r-18g"),
+    (["sexual_violence"], "r-18g"),
+])
+def test_derive_age_limit_from_controlled_evidence(evidence, expected):
+    assert derive_age_limit(evidence) == expected
+    assert validate_age_limit_evidence(expected, evidence) == []
+
+
+def test_ensure_age_limit_derives_from_evidence_instead_of_model_label():
+    payload = {
+        "age_limit": "r-15",
+        "age_limit_evidence": ["full_coverage", "garter_and_thighhighs", "suggestive_only"],
+    }
+    assert ensure_age_limit(payload)["age_limit"] == "all"
+    sidecar = {
+        "age_limit": "all",
+        "provenance": {"age_limit_evidence": ["visible_underwear"], "age_limit_review": "visible underwear"},
+    }
+    assert ensure_age_limit(sidecar)["age_limit"] == "r-15"
+
+
+def test_r15_requires_visible_upgrade_evidence():
+    errors = validate_age_limit_evidence(
+        "r-15", ["full_coverage", "garter_and_thighhighs", "suggestive_only"])
+    assert errors and "吊袜带" in errors[0]
+    assert normalize_age_evidence("完整遮盖,吊袜带") == ["full_coverage", "garter_and_thighhighs"]
 
 
 def test_every_level_has_a_label():
@@ -71,7 +109,9 @@ def test_refine_prompt_carries_input_level_and_output_field():
     from utils.prompt_loader import read_prompt_file
     prompt = read_prompt_file("refine-desc.md")
     assert "原 age_limit：{age_limit}" in prompt
+    assert "原 age_limit_evidence：{age_limit_evidence}" in prompt
     assert '"age_limit": "<all | r-15 | r-18 | r-18g>"' in prompt
+    assert '"age_limit_evidence"' in prompt
 
 
 def test_r15_is_max_for_non_explicit_content_in_prompts():
@@ -126,6 +166,22 @@ def test_step2_accepts_reclassified_level(tmp_path, monkeypatch):
     result = module.step_2_refine_description(source, client, "text-model")
     assert result["age_limit"] == "r-18g"
     assert result["source_analysis"]["age_limit"] == "all"
+
+
+def test_step2_derives_age_limit_from_evidence(tmp_path, monkeypatch):
+    monkeypatch.setattr(module, "BASE_DIR", str(tmp_path))
+    source = {"english_description": "fully covered outfit", "age_limit": "r-15",
+              "japanese_title": "窓辺", "chinese_title": "窗边", "pixiv_tags": [], "booru-tags": []}
+    payload = {
+        "english_description": "edited text",
+        "age_limit": "r-15",
+        "age_limit_evidence": ["full_coverage", "garter_and_thighhighs", "suggestive_only"],
+    }
+    client = _Client(lambda kwargs: _response(json.dumps(payload)))
+    result = module.step_2_refine_description(source, client, "text-model")
+    assert result["age_limit"] == "all"
+    assert result["age_limit_evidence"] == [
+        "full_coverage", "garter_and_thighhighs", "suggestive_only"]
 
 
 def test_saved_json_always_has_the_field(tmp_path):

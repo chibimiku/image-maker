@@ -38,7 +38,8 @@ from utils.analysis_fallback import (
     load_fallback_config,
 )
 from utils.output_isolation import resolve_output_target
-from utils.age_limit import (AGE_LIMIT_DEFAULT, AGE_LIMIT_FIELD, ensure_age_limit,
+from utils.age_limit import (AGE_LIMIT_DEFAULT, AGE_LIMIT_EVIDENCE_FIELD, AGE_LIMIT_FIELD,
+                             derive_age_limit, ensure_age_limit, normalize_age_evidence,
                              normalize_age_limit)
 from utils.ai_source import ai_source_for_channel
 from modules.image_analysis.dir_batch_selector import DirectoryBatchSelectorDialog
@@ -377,20 +378,27 @@ def _normalize_analysis_result(result_json, fallback_data=None, booru_tag_limit=
     limit = int(booru_tag_limit) if str(booru_tag_limit).strip().isdigit() else 30
     if limit <= 0:
         limit = 30
-    # age_limit 是每一步都要带的分级字段：归一化成 all/r-15/r-18/r-18g，
-    # 本步模型没给（或给了看不懂的写法）时沿用上一步，最后兜底 all。
-    age_limit = normalize_age_limit(
+    # age_limit 是每一步都要带的分级字段。有受控证据列表时由证据确定性推导，
+    # 不采用模型按档位/吊袜带/短裙猜出来的值；没有证据时才沿用模型值并归一化。
+    evidence = normalize_age_evidence(
+        result_json.get(AGE_LIMIT_EVIDENCE_FIELD)
+        or fallback_data.get(AGE_LIMIT_EVIDENCE_FIELD)
+    )
+    modeled_age_limit = normalize_age_limit(
         result_json.get(AGE_LIMIT_FIELD)
         or result_json.get("ageLimit")
         or fallback_data.get(AGE_LIMIT_FIELD),
         default="",
     )
+    age_limit = derive_age_limit(evidence, default=modeled_age_limit or "") if evidence else modeled_age_limit
     normalized["english_description"] = str(english_description).strip()
     normalized["japanese_title"] = _sanitize_title_text(japanese_title, fallback_text=chinese_title)
     normalized["chinese_title"] = _sanitize_title_text(chinese_title, fallback_text="")
     normalized["pixiv_tags"] = [str(tag).strip() for tag in pixiv_tags if str(tag).strip()]
     normalized["short_description"] = str(short_description).strip()
     normalized[AGE_LIMIT_FIELD] = age_limit or AGE_LIMIT_DEFAULT
+    if evidence:
+        normalized[AGE_LIMIT_EVIDENCE_FIELD] = evidence
     booru_tags_normalized = normalize_booru_tags(booru_tags, limit=limit)
     normalized["booru-tags"] = booru_tags_normalized if preserve_observations else filter_facial_degrading_tags(booru_tags_normalized)
     if not preserve_observations:
@@ -834,7 +842,7 @@ def step_1_analyze_image(image_source, client, model_name, log_callback=None, bo
         )
         fallback_data = {"booru-tags": normalize_booru_tags(local_booru_tags or [], limit=booru_tag_limit)}
         normalized = _normalize_analysis_result(parsed, fallback_data=fallback_data, booru_tag_limit=booru_tag_limit, preserve_observations=True)
-        if not normalize_age_limit(parsed.get(AGE_LIMIT_FIELD) or parsed.get("ageLimit"), default=""):
+        if not normalize_age_limit(parsed.get(AGE_LIMIT_FIELD) or parsed.get("ageLimit"), default="") and not normalize_age_evidence(parsed.get(AGE_LIMIT_EVIDENCE_FIELD)):
             _log_step_diag(
                 f"Step 1 未返回可识别的 age_limit（原值: {parsed.get(AGE_LIMIT_FIELD)!r}），"
                 f"按 {AGE_LIMIT_DEFAULT} 兜底写入结果", log_callback)
@@ -910,6 +918,8 @@ def step_2_refine_description(original_json_data, client, model_name, booru_tag_
             "booru_tag_limit": str(int(booru_tag_limit) if str(booru_tag_limit).strip().isdigit() else 30),
             "age_limit": str(original_json_data.get(AGE_LIMIT_FIELD) or "").strip()
                          or "未提供（请按画面自行判断）",
+            "age_limit_evidence": json.dumps(
+                original_json_data.get(AGE_LIMIT_EVIDENCE_FIELD) or [], ensure_ascii=False),
         }
     ).strip()
     seed_text = ", ".join(normalize_booru_tags(booru_seed_tags, limit=booru_tag_limit))
@@ -1077,6 +1087,7 @@ def step_4_remove_photo_style(final_json_data, client, model_name, timeout_secon
         "pixiv_tags": pixiv_tags,
         "aspect_ratio": aspect_ratio,
         AGE_LIMIT_FIELD: age_limit,
+        AGE_LIMIT_EVIDENCE_FIELD: fallback_data.get(AGE_LIMIT_EVIDENCE_FIELD, []),
     }
     user_prompt = render_prompt_file(
         REMOVE_PHOTO_STYLE_PROMPT_FILE,

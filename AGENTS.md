@@ -152,6 +152,7 @@ python tools/analysis_gpt_run.py --json "<分析结果>" --style "<预设>" --mo
 ### JSON 必填项与分组边界
 
 - 每份都写 `ai_source`，以首图实际通道为准。GPT 写 `ChatGPT`，其余写 `NovelAI`、`Gemini`、`Seedream`、`MiniMax`、`MOSS` 等。Seedream 首图再用 Gemini 重画仍写 `Seedream`。
+- `age_limit` 生成 JSON 时由 `age_limit_evidence` 自动派生；4 档/吊袜带/短裙不升档；见 `docs/publish/AGE-LIMIT-RULES.md`。
 - **默认一图一稿。** 仅当用户当轮主动要求同稿多页或明确分组时才写 `group_id`、`group_order`。同批、同风格、同主题或连续编号均不构成分组理由。保留既有分组，用户指定的组及 `uploading`、`uploaded` 组不得拆分。
 - 独立投稿省略两个分组字段。明确同稿时共用 URL 安全 ID（字母、数字、连字符、下划线）。`group_order` 从 0 连续递增，0 为封面。例如首张加 `{"group_id":"flowers-0714","group_order":0}`，第二张同 ID、序号 1。其他投稿字段照常填写。
 - chichi-pui 单图超出 `utils/publish_variant.py` 中的 `CHICHI_PUI_MAX_BYTES`（当前 10 MiB）时用 `ensure_publish_variant` 生成独立 WebP，保留原图。详见 `docs/publish/chichipui-10mb-webp.md`。分组前按实际上传文件累计字节数，优先看 `chichipui_image_path`，没有变体用原图。

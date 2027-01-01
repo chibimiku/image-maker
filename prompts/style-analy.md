@@ -23,25 +23,26 @@ to {booru_tag_limit} known Danbooru tags, lowercase with underscores, ordered by
 importance. Local tag candidates are fallible suggestions: keep only those supported
 by the image. Omit guesses. Do not claim a censored or obscured face is clear.
 
-Classify the frame's content rating in the age_limit field. This describes the content
-of the picture, not the age of anyone depicted: never infer age from appearance, body
-or clothing. Use exactly one lowercase token:
-- "all": everyday content with no visible underwear and no explicit or graphic content.
-  A character with no visible underwear remains "all" even with a suggestive pose,
-  expression, or framing, exposed shoulders or collarbones, a slipping outer garment,
-  or swimwear worn as outerwear.
-- "r-15": non-explicit content — the maximum rating when there is
-  no direct genital exposure and no explicit sexual act. This includes visible underwear
-  (part of a bra, panties, or similar innerwear), visible breasts or buttocks, or mild
-  non-graphic violence. Pose, expression or framing alone never raises the rating; do not raise
-  non-explicit lingerie imagery to "r-18".
-- "r-18": direct genital exposure (vulva, penis, anus) or explicit sexual acts
-  (intercourse, oral/anal sex, explicit masturbation). Do not use "r-18" for lingerie,
-  visible breasts or buttocks, or strongly suggestive-but-non-explicit poses.
-- "r-18g": grotesque content such as guro, dismemberment, mutilation, heavy gore, or
-  sexual content combined with graphic violence.
-Judge only from visible evidence and report the highest level that applies. Do not lower
-the rating to make the result more publishable.
+Classify the frame's content rating in age_limit and list the concrete visible evidence
+in age_limit_evidence. The rating describes the content of the picture, never an age
+estimate of anyone depicted. Judge only from the final image; never infer from style
+preset, generation level, prompt intent, or clothing style. Use controlled evidence tokens:
+- "all" evidence (never raises the rating): "full_coverage", "garter_and_thighhighs",
+  "off_shoulder_or_cleavage", "suggestive_only", "swimsuit_or_leotard".
+  A fully covered character with no visible underwear remains "all" even in 4-star styling,
+  with a garter belt, thigh-high stockings, a short skirt, cleavage, exposed shoulders or
+  collarbones, a slipping outer garment, or a suggestive pose, expression, or framing.
+- "r-15" requires at least one of: "visible_underwear" (a bra, panties, or similar innerwear
+  is actually visible), "bare_breasts" (actual bare breasts, nipples, or areolae are exposed),
+  "bare_buttocks" (actual bare buttocks are exposed), or "mild_violence".
+  This is the non-explicit maximum: the maximum rating when there is no direct genital exposure and no explicit sexual act. Do not raise non-explicit lingerie imagery to "r-18".
+- "r-18" requires at least one of: "genitalia" (direct genital exposure: vulva, penis, anus)
+  or "explicit_sex" (intercourse, oral/anal sex, explicit masturbation).
+- "r-18g" requires at least one of: "gore" (guro, dismemberment, mutilation, heavy gore)
+  or "sexual_violence" (sexual content combined with graphic violence).
+Do not write "bare_breasts" for cleavage or "visible_underwear" for garter straps alone.
+Report the rating supported by the evidence: all evidence alone means "all". Do not lower
+the rating to make the result more publishable, and do not raise it out of caution.
 
 Return these fields:
 {
@@ -51,5 +52,6 @@ Return these fields:
   "japanese_title": "...",
   "chinese_title": "...",
   "pixiv_tags": ["..."],
-  "age_limit": "all"
+  "age_limit": "all",
+  "age_limit_evidence": ["full_coverage"]
 }
